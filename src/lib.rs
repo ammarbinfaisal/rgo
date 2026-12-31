@@ -1,5 +1,5 @@
-pub mod ir;
 mod compiler;
+pub mod ir;
 mod runtime;
 mod types;
 
