@@ -8,7 +8,7 @@
 //!
 //! Attribution and provenance: every test names its source file and checks.
 //! Upstream Go tests are Copyright The Go Authors and are distributed under a
-//! BSD-style license; see the LICENSE file included by the suite agent.
+//! BSD-style license; see tests/go/LICENSE.
 
 use rgo::{compile, run};
 
@@ -36,7 +36,6 @@ fn assert_go_output(source: &str, expected: &str) {
 fn const_integer_and_float_checks() {
     // Adapted from $GOROOT/test/const.go, "Test simple boolean and numeric
     // constants" (the ints and floats checks). Copyright 2009 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     // Adaptation: chuge is 1<<40 instead of 1<<100 so it stays within rgo's
     // i64 literal range while preserving the constant-folding checks.
     let source = r#"package main
@@ -76,7 +75,6 @@ fn integer_division_and_modulus() {
     // Adapted from $GOROOT/test/ken/divmod.go, "Test integer division and
     // modulus" (the ideals and int checks for +5/-5 and +3/-3).
     // Copyright 2009 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     let source = r#"package main
 
 import "fmt"
@@ -97,7 +95,6 @@ fn shift_and_bitwise_expressions() {
     // variable shift checks, including negative right shift), and
     // $GOROOT/test/codegen/bits.go (bitwise &, |, ^, &^ expressions).
     // Copyright 2009, 2018 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     let source = r#"package main
 
 import "fmt"
@@ -116,7 +113,6 @@ fn string_concatenation_len_compare() {
     // Adapted from $GOROOT/test/ken/string.go, "Test string operations
     // including printing" (raw string literals, concatenation, catequal,
     // comparison, and len checks). Copyright 2009 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     let source = r#"package main
 
 import "fmt"
@@ -138,7 +134,6 @@ fn functions_and_named_results() {
     // Adapted from $GOROOT/test/func.go, "Test simple functions" (checks
     // f3, f4, f7, and f9: parameters, multiple results, named results, naked
     // return, and int conversion). Copyright 2009 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     // Adaptation: float32 is written as float64 to match rgo's f64 numeric
     // representation.
     let source = r#"package main
@@ -171,8 +166,7 @@ func main() {
 fn recursive_factorial() {
     // Adapted from $GOROOT/test/peano.go, "Test that heavy recursion works"
     // (the factorial table check: 0! through 9!). Copyright 2009 The Go
-    // Authors. Go BSD-style license; see LICENSE (included by the suite
-    // agent).
+    // Authors.
     // Adaptation: recursion is over int instead of the pointer-based unary
     // Peano representation.
     let source = r#"package main
@@ -204,7 +198,6 @@ fn closure_accumulator() {
     // (the accum accumulator generator, expected results 2, 4, 6, 9), and
     // $GOROOT/test/closure1.go (closure mutating a captured outer variable).
     // Copyright 2009, 2015 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     let source = r#"package main
 
 import "fmt"
@@ -235,7 +228,6 @@ fn nested_closure_capture() {
     // Adapted from $GOROOT/test/closure.go, "Test the behavior of closures"
     // (f captures i and j, changes i, and its nested g observes both captured
     // variables after j is updated). Copyright 2009 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     let source = r#"package main
 
 import "fmt"
@@ -263,7 +255,6 @@ fn slice_make_append_len_cap() {
     // append predeclared function" (append of multiple elements and append
     // onto a make-created zeroed slice, cf. "int16 f", "make e", "make f").
     // Copyright 2010 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     // Adaptation: element type is int rather than int16.
     let source = r#"package main
 
@@ -288,8 +279,7 @@ fn slice_reslicing_len_cap() {
     // Adapted from $GOROOT/test/ken/sliceslice.go, "Test slicing and
     // re-slicing" (tstb/tstf checks: len(by) == hb-lb, cap(by) ==
     // len(bx)-lb, and matching elements after slicing). Copyright 2009 The Go
-    // Authors. Go BSD-style license; see LICENSE (included by the suite
-    // agent).
+    // Authors.
     // Adaptation: the []int slice literal replaces the package-level
     // make([]byte, 10) and make([]float64, 10) fixtures.
     let source = r#"package main
@@ -314,7 +304,6 @@ fn array_literal_indexing() {
     // arrays" (indexed stores and reads, sum check), and $GOROOT/test/switch.go
     // (the switch-on-array composite literal [3]int{1, 2, 3}).
     // Copyright 2009 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     let source = r#"package main
 
 import "fmt"
@@ -337,7 +326,6 @@ fn multiple_assignment_eval_order() {
     // (p1 and p2: i, x[i] = 1, 100 and x[i], i = 100, 1), and
     // $GOROOT/test/simassign.go, "Test simultaneous assignment" (swap and
     // multi-result swap function). Copyright 2009, 2011 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     let source = r#"package main
 
 import "fmt"
@@ -372,7 +360,6 @@ fn blank_identifier_multiple_returns() {
     // Adapted from $GOROOT/test/blank.go, "Test behavior of the blank
     // identifier" (a, _ := f(); b, _ := g(); _, a = f(); _, b = g() checks).
     // Copyright 2009 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     let source = r#"package main
 
 import "fmt"
@@ -399,7 +386,6 @@ fn iota_implicit_repetition() {
     // Adapted from $GOROOT/test/iota.go, "Test iota" (the A..F repeated
     // expression block, including 1<<iota and iota*iota, and the X..Z block
     // that repeats 0). Copyright 2009 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     let source = r#"package main
 
 import "fmt"
@@ -432,8 +418,7 @@ fn for_loop_control_forms() {
     // Adapted from $GOROOT/test/for.go, "Test for loops" (the infinite loop
     // with break, the all-three form with continue, and the condition-only
     // loop accumulating by 9 until reaching 100). Copyright 2009 The Go
-    // Authors. Go BSD-style license; see LICENSE (included by the suite
-    // agent).
+    // Authors.
     let source = r#"package main
 
 import "fmt"
@@ -470,8 +455,6 @@ fn labeled_break_continue() {
     // Adapted from $GOROOT/test/fixedbugs/bug070.go (outer labeled loop broken
     // from the inner loop) and $GOROOT/test/label.go (L7/L8: valid labeled
     // break and continue targets). Copyright 2009, 2011 The Go Authors.
-    // Both use the Go BSD-style license; see LICENSE (included by the suite
-    // agent).
     let source = r#"package main
 
 import "fmt"
@@ -511,7 +494,6 @@ fn range_slice_forms() {
     // (testslice sum with _, v; testslice1 index-only sum; testslice2 count
     // with no variables; and indexed slice updates while ranging).
     // Copyright 2009 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     let source = r#"package main
 
 import "fmt"
@@ -554,8 +536,7 @@ fn range_string_unicode() {
     // Adapted from $GOROOT/test/stringrange.go, "Test range over strings"
     // (byte length versus rune iteration offsets and values; cf. the
     // "abcd☺" makestring/makestring range checks). Copyright 2009 The Go
-    // Authors. Go BSD-style license; see LICENSE (included by the suite
-    // agent).
+    // Authors.
     let source = r#"package main
 
 import "fmt"
@@ -576,8 +557,7 @@ fn switch_tag_fallthrough() {
     // Adapted from $GOROOT/test/switch.go, "Test switch statements" (tag
     // switch with multiple case values, switch init statement, return from
     // cases, and default-with-fallthrough count check). Copyright 2009 The Go
-    // Authors. Go BSD-style license; see LICENSE (included by the suite
-    // agent).
+    // Authors.
     let source = r#"package main
 
 import "fmt"
@@ -627,7 +607,6 @@ fn defer_lifo_argument_snapshot() {
     // Adapted from $GOROOT/test/defer.go, "Test defer" (test1helper/test1:
     // defer addInt(i) inside a loop evaluates each argument when deferred
     // and runs calls in LIFO order). Copyright 2009 The Go Authors.
-    // Go BSD-style license; see LICENSE (included by the suite agent).
     // Adaptation: five iterations instead of ten and fmt.Println instead of
     // concatenating into the global result string.
     let source = r#"package main
@@ -654,8 +633,6 @@ fn defer_named_results() {
     // assigns named result x after a return) and
     // $GOROOT/test/fixedbugs/issue9738.go (deferred closure observes named
     // result x after return 42). Copyright 2015, 2016 The Go Authors.
-    // Both use the Go BSD-style license; see LICENSE (included by the suite
-    // agent).
     // Adaptation: panic/recover is omitted; the checks directly print the
     // values returned after deferred assignments to named results.
     let source = r#"package main
@@ -688,8 +665,7 @@ fn compile_rejects_break_outside_loop() {
     // Adapted from $GOROOT/test/label1.go, "Verify that erroneous labels are
     // caught by the compiler" (pass 2: break outside a loop, switch, or
     // select; upstream diagnostic regexp matches "break"). Copyright 2011 The
-    // Go Authors. Go BSD-style license; see LICENSE (included by the suite
-    // agent).
+    // Go Authors.
     let source = r#"package main
 
 func main() {
