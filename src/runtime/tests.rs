@@ -278,10 +278,7 @@ fn fmt_sprintf_sprint_sprintln() {
 #[test]
 fn fmt_printf_verbs() {
     let mut body = printf_stmt("%d %s %t %v\n", vec![pi(-42), ps("go"), pb(true), pnil()]);
-    body.extend(printf_stmt(
-        "%05d %+d %-4d|\n",
-        vec![pi(42), pi(7), pi(3)],
-    ));
+    body.extend(printf_stmt("%05d %+d %-4d|\n", vec![pi(42), pi(7), pi(3)]));
     body.extend(printf_stmt(
         "%x %X %#x %o %b %c\n",
         vec![pi(255), pi(255), pi(255), pi(8), pi(5), pi(65)],
@@ -292,7 +289,7 @@ fn fmt_printf_verbs() {
     ));
     body.extend(printf_stmt(
         "%.2f %8.2f %-8.1f| %.3g\n",
-        vec![pf(3.14159), pf(2.5), pf(1.25), pf(1234.5)],
+        vec![pf(std::f64::consts::PI), pf(2.5), pf(1.25), pf(1234.5)],
     ));
     assert_eq!(
         run_ok(&main_program(body)),
@@ -376,7 +373,10 @@ fn integer_division_by_zero_is_a_runtime_error() {
     for op in ["/", "%"] {
         let body = vec![pi(1), pi(0), bin(op), drop()];
         let err = run_err(&main_program(body));
-        assert!(err.contains("panic") && err.contains("divide by zero"), "{err}");
+        assert!(
+            err.contains("panic") && err.contains("divide by zero"),
+            "{err}"
+        );
     }
 }
 
@@ -399,11 +399,7 @@ fn bitwise_ops_and_unary() {
     let mut body = println_exprs(vec![vec![pi(0b1100), pi(0b1010), bin("&")]]);
     body.extend(println_exprs(vec![vec![pi(0b1100), pi(0b1010), bin("|")]]));
     body.extend(println_exprs(vec![vec![pi(0b1100), pi(0b1010), bin("^")]]));
-    body.extend(println_exprs(vec![vec![
-        pi(0b1100),
-        pi(0b0100),
-        bin("&^"),
-    ]]));
+    body.extend(println_exprs(vec![vec![pi(0b1100), pi(0b0100), bin("&^")]]));
     body.extend(println_exprs(vec![vec![pi(5), un("-")]]));
     body.extend(println_exprs(vec![vec![pi(5), un("+")]]));
     body.extend(println_exprs(vec![vec![pi(0), un("^")]]));
@@ -872,10 +868,7 @@ fn copy_builtin_handles_overlap_and_string_source() {
     body.extend(call_expr("copy", vec![ld("buf"), ps("abc")]));
     body.push(drop());
     body.extend(println_exprs(vec![call_expr("string", vec![ld("buf")])]));
-    assert_eq!(
-        run_ok(&main_program(body)),
-        "2 [7 8 0]\n[1 1 2 3]\nabc\n"
-    );
+    assert_eq!(run_ok(&main_program(body)), "2 [7 8 0]\n[1 1 2 3]\nabc\n");
 }
 
 #[test]
@@ -883,12 +876,7 @@ fn slice_nil_bounds_defaults() {
     let mut body = vec![pi(1), pi(2), pi(3), list("[]int", 3), bind(&["s"], true)];
     body.extend(println_exprs(vec![vec![ld("s"), pnil(), pi(2), slice()]]));
     body.extend(println_exprs(vec![vec![ld("s"), pi(1), pnil(), slice()]]));
-    body.extend(println_exprs(vec![vec![
-        ld("s"),
-        pnil(),
-        pnil(),
-        slice(),
-    ]]));
+    body.extend(println_exprs(vec![vec![ld("s"), pnil(), pnil(), slice()]]));
     assert_eq!(run_ok(&main_program(body)), "[1 2]\n[2 3]\n[1 2 3]\n");
 }
 
@@ -896,14 +884,7 @@ fn slice_nil_bounds_defaults() {
 fn slice_bounds_errors_do_not_panic_host() {
     let cases = vec![
         vec![list("[]int", 0), pi(0), idx(), drop()],
-        vec![
-            pi(1),
-            pi(2),
-            list("[]int", 2),
-            pi(-1),
-            idx(),
-            drop(),
-        ],
+        vec![pi(1), pi(2), list("[]int", 2), pi(-1), idx(), drop()],
         vec![
             pi(1),
             pi(2),
@@ -1064,21 +1045,11 @@ fn bind_blank_identifier_discards() {
 #[test]
 fn jumps_and_loops_sum_one_to_ten() {
     let mut a = Asm::new();
-    a.adds(vec![
-        pi(0),
-        bind(&["i"], true),
-        pi(0),
-        bind(&["sum"], true),
-    ]);
+    a.adds(vec![pi(0), bind(&["i"], true), pi(0), bind(&["sum"], true)]);
     let loop_start = a.pos();
     a.adds(vec![ld("i"), pi(10), bin("<")]);
     let exit = a.jump_false();
-    a.adds(vec![
-        ld("sum"),
-        ld("i"),
-        bin("+"),
-        bind(&["sum"], false),
-    ]);
+    a.adds(vec![ld("sum"), ld("i"), bin("+"), bind(&["sum"], false)]);
     a.adds(vec![ld("i"), pi(1), bin("+"), bind(&["i"], false)]);
     let back = a.jump();
     a.patch(back, loop_start);
@@ -1384,10 +1355,7 @@ fn defer_in_callee_and_caller_ordering() {
     body.extend(println_stmt(vec![ps("after")]));
     body.push(ret(0));
     let p = program_with(body, vec![("f", f)]);
-    assert_eq!(
-        run_ok(&p),
-        "f-body\nd2\nd1\nf\nafter\nm-defer\n"
-    );
+    assert_eq!(run_ok(&p), "f-body\nd2\nd1\nf\nafter\nm-defer\n");
 }
 
 #[test]
@@ -1652,17 +1620,20 @@ fn strconv_helpers_with_tuple_returns() {
         "strconv.FormatBool",
         vec![pb(true)],
     )]));
-    assert_eq!(
-        run_ok(&main_program(body)),
-        "-42\n123 true\nfalse\ntrue\n"
-    );
+    assert_eq!(run_ok(&main_program(body)), "-42\n123 true\nfalse\ntrue\n");
 }
 
 #[test]
 fn min_max_builtins() {
     let mut body = println_exprs(vec![call_expr("min", vec![pi(3), pi(1), pi(2)])]);
-    body.extend(println_exprs(vec![call_expr("max", vec![pi(3), pi(1), pi(2)])]));
-    body.extend(println_exprs(vec![call_expr("min", vec![ps("b"), ps("a")])]));
+    body.extend(println_exprs(vec![call_expr(
+        "max",
+        vec![pi(3), pi(1), pi(2)],
+    )]));
+    body.extend(println_exprs(vec![call_expr(
+        "min",
+        vec![ps("b"), ps("a")],
+    )]));
     body.extend(println_exprs(vec![call_expr(
         "max",
         vec![pf(1.5), pf(2.5)],
@@ -1748,22 +1719,8 @@ fn code_running_off_the_end_returns_normally() {
 fn malformed_list_and_index_errors_do_not_panic() {
     for body in [
         vec![list("[]int", 2), drop()],
-        vec![
-            pi(1),
-            pi(2),
-            list("[]int", 2),
-            pi(5),
-            idx(),
-            drop(),
-        ],
-        vec![
-            pi(1),
-            pi(2),
-            list("[2]int", 2),
-            pi(-1),
-            idx(),
-            drop(),
-        ],
+        vec![pi(1), pi(2), list("[]int", 2), pi(5), idx(), drop()],
+        vec![pi(1), pi(2), list("[2]int", 2), pi(-1), idx(), drop()],
         vec![
             pi(1),
             pi(2),
