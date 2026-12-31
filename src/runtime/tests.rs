@@ -1716,6 +1716,19 @@ fn code_running_off_the_end_returns_normally() {
 }
 
 #[test]
+fn huge_instruction_counts_are_errors_without_overflow() {
+    for body in [
+        vec![call(usize::MAX)],
+        vec![defer(usize::MAX)],
+        vec![ret(usize::MAX)],
+        vec![list("[]int", usize::MAX), drop()],
+    ] {
+        let err = run_err(&main_program(body.clone()));
+        assert!(err.contains("underflow"), "body={body:?} err={err}");
+    }
+}
+
+#[test]
 fn malformed_list_and_index_errors_do_not_panic() {
     for body in [
         vec![list("[]int", 2), drop()],

@@ -1048,7 +1048,10 @@ fn expand_tuples(vals: Vec<Value>) -> Vec<Value> {
 }
 
 fn pop_call(frame: &mut Frame, argc: usize) -> Result<(Value, Vec<Value>), Signal> {
-    if frame.stack.len() < argc + 1 {
+    let needed = argc
+        .checked_add(1)
+        .ok_or_else(|| fatal("stack underflow"))?;
+    if frame.stack.len() < needed {
         return Err(fatal("stack underflow"));
     }
     let mut raw = Vec::with_capacity(argc);
