@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use tree_sitter::Node;
 
-pub(crate) fn check(root: Node<'_>, source: &str) -> Result<(), String> {
+pub fn check(root: Node<'_>, source: &str) -> Result<(), String> {
     Checker::new(source).check_file(root)
 }
 
@@ -170,10 +170,10 @@ fn collect_args<'a>(args_node: Node<'a>, source: &str) -> Vec<ArgNode<'a>> {
                     spread: false,
                 });
             }
-        } else if source[child.byte_range()].trim() == "..." {
-            if let Some(last) = args.last_mut() {
-                last.spread = true;
-            }
+        } else if source[child.byte_range()].trim() == "..."
+            && let Some(last) = args.last_mut()
+        {
+            last.spread = true;
         }
     }
     args
@@ -253,10 +253,7 @@ fn integer_like(ty: &Ty) -> bool {
 }
 
 fn bool_like(ty: &Ty) -> bool {
-    matches!(
-        ty,
-        Ty::Bool | Ty::UntypedBool | Ty::Unknown | Ty::Interface
-    )
+    matches!(ty, Ty::Bool | Ty::UntypedBool | Ty::Unknown | Ty::Interface)
 }
 
 fn numeric_or_unknown(ty: &Ty) -> bool {
@@ -336,7 +333,16 @@ fn assignable(from: &Ty, to: &Ty) -> bool {
             Ty::Pointer(_) | Ty::Slice(_) | Ty::Map(_, _) | Ty::Chan(_) | Ty::Func(_),
         ) => true,
         (Ty::UntypedNil, _) => false,
-        (Ty::UntypedInt | Ty::UntypedFloat | Ty::UntypedRune | Ty::UntypedComplex, Ty::Int | Ty::Float | Ty::Complex | Ty::UntypedInt | Ty::UntypedFloat | Ty::UntypedRune | Ty::UntypedComplex) => true,
+        (
+            Ty::UntypedInt | Ty::UntypedFloat | Ty::UntypedRune | Ty::UntypedComplex,
+            Ty::Int
+            | Ty::Float
+            | Ty::Complex
+            | Ty::UntypedInt
+            | Ty::UntypedFloat
+            | Ty::UntypedRune
+            | Ty::UntypedComplex,
+        ) => true,
         (Ty::UntypedInt | Ty::UntypedFloat | Ty::UntypedRune | Ty::UntypedComplex, _) => false,
         (Ty::UntypedString, Ty::String | Ty::UntypedString) => true,
         (Ty::UntypedString, _) => false,
@@ -380,7 +386,9 @@ fn binary_ty(op: &str, l: &Ty, r: &Ty) -> Result<Ty, String> {
             if bool_like(l) && bool_like(r) {
                 Ok(Ty::Bool)
             } else {
-                Err(format!("invalid logical operation: {op} requires bool operands"))
+                Err(format!(
+                    "invalid logical operation: {op} requires bool operands"
+                ))
             }
         }
         "==" | "!=" | "<" | "<=" | ">" | ">=" => {
@@ -600,15 +608,14 @@ impl<'a> Checker<'a> {
     fn collect_imports(&mut self, node: Node<'_>) {
         for child in named_children(node) {
             if child.kind() == "import_spec" {
-                let path_node = child_field(child, "path")
-                    .or_else(|| {
-                        named_children(child).into_iter().find(|n| {
-                            matches!(
-                                n.kind(),
-                                "interpreted_string_literal" | "raw_string_literal"
-                            )
-                        })
-                    });
+                let path_node = child_field(child, "path").or_else(|| {
+                    named_children(child).into_iter().find(|n| {
+                        matches!(
+                            n.kind(),
+                            "interpreted_string_literal" | "raw_string_literal"
+                        )
+                    })
+                });
                 if let Some(p) = path_node {
                     let raw = self.text(p).trim_matches(|c| c == '"' || c == '`');
                     let name = raw.rsplit('/').next().unwrap_or(raw).to_string();
@@ -640,25 +647,22 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn collect_func_decl<'b>(
-        &self,
-        node: Node<'b>,
-    ) -> Option<(String, FuncDeclSig<'b>)> {
+    fn collect_func_decl<'b>(&self, node: Node<'b>) -> Option<(String, FuncDeclSig<'b>)> {
         let name_node = child_field(node, "name")?;
         let name = self.text(name_node).to_string();
-        let params_node = child_field(node, "parameters")
-            .or_else(|| named_children(node).into_iter().find(|n| n.kind() == "parameter_list"));
+        let params_node = child_field(node, "parameters").or_else(|| {
+            named_children(node)
+                .into_iter()
+                .find(|n| n.kind() == "parameter_list")
+        });
         let result_node = child_field(node, "result");
         let parsed = self.parse_signature(params_node, result_node);
-        let body = child_field(node, "body")
-            .or_else(|| named_children(node).into_iter().find(|n| n.kind() == "block"))?;
-        Some((
-            name,
-            FuncDeclSig {
-                sig: parsed,
-                body,
-            },
-        ))
+        let body = child_field(node, "body").or_else(|| {
+            named_children(node)
+                .into_iter()
+                .find(|n| n.kind() == "block")
+        })?;
+        Some((name, FuncDeclSig { sig: parsed, body }))
     }
 
     fn collect_method_decl<'b>(&self, node: Node<'b>) -> Option<FuncDecl<'b>> {
@@ -673,14 +677,20 @@ impl<'a> Checker<'a> {
         if let Some((Some(n), ty)) = recv.variadic {
             receiver_bindings.push((n, Ty::Slice(Box::new(ty))));
         }
-        let params_node = child_field(node, "parameters")
-            .or_else(|| named_children(node).into_iter().find(|n| n.kind() == "parameter_list"));
+        let params_node = child_field(node, "parameters").or_else(|| {
+            named_children(node)
+                .into_iter()
+                .find(|n| n.kind() == "parameter_list")
+        });
         let result_node = child_field(node, "result");
         let mut parsed = self.parse_signature(params_node, result_node);
         receiver_bindings.extend(parsed.param_bindings);
         parsed.param_bindings = receiver_bindings;
-        let body = child_field(node, "body")
-            .or_else(|| named_children(node).into_iter().find(|n| n.kind() == "block"))?;
+        let body = child_field(node, "body").or_else(|| {
+            named_children(node)
+                .into_iter()
+                .find(|n| n.kind() == "block")
+        })?;
         Some(FuncDecl {
             param_bindings: parsed.param_bindings,
             result_bindings: parsed.result_bindings,
@@ -703,8 +713,8 @@ impl<'a> Checker<'a> {
                 }
             }
             "pointer_type" | "parenthesized_type" => {
-                let inner = child_field(node, "type")
-                    .or_else(|| named_children(node).into_iter().next());
+                let inner =
+                    child_field(node, "type").or_else(|| named_children(node).into_iter().next());
                 inner
                     .map(|n| Ty::Pointer(Box::new(self.parse_type(n))))
                     .unwrap_or(Ty::Unknown)
@@ -732,15 +742,18 @@ impl<'a> Checker<'a> {
                 }
             }
             "channel_type" => {
-                let value = child_field(node, "value")
-                    .or_else(|| named_children(node).into_iter().last());
+                let value =
+                    child_field(node, "value").or_else(|| named_children(node).into_iter().last());
                 value
                     .map(|n| Ty::Chan(Box::new(self.parse_type(n))))
                     .unwrap_or(Ty::Unknown)
             }
             "function_type" => {
-                let params = child_field(node, "parameters")
-                    .or_else(|| named_children(node).into_iter().find(|n| n.kind() == "parameter_list"));
+                let params = child_field(node, "parameters").or_else(|| {
+                    named_children(node)
+                        .into_iter()
+                        .find(|n| n.kind() == "parameter_list")
+                });
                 let result = child_field(node, "result");
                 Ty::Func(self.parse_signature(params, result).sig)
             }
@@ -777,8 +790,8 @@ impl<'a> Checker<'a> {
             ) {
                 continue;
             }
-            let is_variadic = decl.kind() == "variadic_parameter_declaration"
-                || self.text(decl).contains("...");
+            let is_variadic =
+                decl.kind() == "variadic_parameter_declaration" || self.text(decl).contains("...");
             let mut names: Vec<String> = field_children(decl, "name")
                 .into_iter()
                 .map(|n| self.text(n).to_string())
@@ -793,13 +806,10 @@ impl<'a> Checker<'a> {
             let type_node = child_field(decl, "type").or_else(|| {
                 named_children(decl)
                     .into_iter()
-                    .filter(|n| !matches!(n.kind(), "identifier" | "blank_identifier"))
-                    .last()
+                    .rfind(|n| !matches!(n.kind(), "identifier" | "blank_identifier"))
                     .or_else(|| named_children(decl).into_iter().last())
             });
-            let ty = type_node
-                .map(|n| self.parse_type(n))
-                .unwrap_or(Ty::Unknown);
+            let ty = type_node.map(|n| self.parse_type(n)).unwrap_or(Ty::Unknown);
             if is_variadic {
                 params.variadic = Some((names.into_iter().next(), ty));
             } else if names.is_empty() {
@@ -813,7 +823,11 @@ impl<'a> Checker<'a> {
         params
     }
 
-    fn parse_signature(&self, params_node: Option<Node<'_>>, result_node: Option<Node<'_>>) -> ParsedSig {
+    fn parse_signature(
+        &self,
+        params_node: Option<Node<'_>>,
+        result_node: Option<Node<'_>>,
+    ) -> ParsedSig {
         let pp = params_node
             .map(|n| self.parse_param_entries(n))
             .unwrap_or(ParsedParams {
@@ -824,16 +838,16 @@ impl<'a> Checker<'a> {
         let variadic = pp.variadic.as_ref().map(|(_, t)| Box::new(t.clone()));
         let mut param_bindings = Vec::new();
         for (name, ty) in &pp.fixed {
-            if let Some(n) = name {
-                if n != "_" {
-                    param_bindings.push((n.clone(), ty.clone()));
-                }
+            if let Some(n) = name
+                && n != "_"
+            {
+                param_bindings.push((n.clone(), ty.clone()));
             }
         }
-        if let Some((Some(n), ty)) = &pp.variadic {
-            if n != "_" {
-                param_bindings.push((n.clone(), Ty::Slice(Box::new(ty.clone()))));
-            }
+        if let Some((Some(n), ty)) = &pp.variadic
+            && n != "_"
+        {
+            param_bindings.push((n.clone(), Ty::Slice(Box::new(ty.clone()))));
         }
 
         let mut results = Vec::new();
@@ -843,14 +857,13 @@ impl<'a> Checker<'a> {
             if rn.kind() == "parameter_list" {
                 let rp = self.parse_param_entries(rn);
                 results = rp.fixed.iter().map(|(_, t)| t.clone()).collect();
-                named_results =
-                    !rp.fixed.is_empty() && rp.fixed.iter().all(|(n, _)| n.is_some());
+                named_results = !rp.fixed.is_empty() && rp.fixed.iter().all(|(n, _)| n.is_some());
                 if named_results {
                     for (cn, ty) in rp.fixed {
-                        if let Some(n) = cn {
-                            if n != "_" {
-                                result_bindings.push((n, ty));
-                            }
+                        if let Some(n) = cn
+                            && n != "_"
+                        {
+                            result_bindings.push((n, ty));
                         }
                     }
                 }
@@ -946,9 +959,9 @@ impl<'a> Checker<'a> {
             "send_statement" => self.check_send(node),
             "if_statement" => self.check_if(node),
             "for_statement" => self.check_for(node),
-            "expression_switch_statement"
-            | "type_switch_statement"
-            | "switch_statement" => self.check_switch(node),
+            "expression_switch_statement" | "type_switch_statement" | "switch_statement" => {
+                self.check_switch(node)
+            }
             "select_statement" => Ok(()),
             "return_statement" => self.check_return(node),
             "defer_statement" | "go_statement" => {
@@ -965,7 +978,10 @@ impl<'a> Checker<'a> {
                 }
                 Ok(())
             }
-            "empty_statement" | "break_statement" | "continue_statement" | "goto_statement"
+            "empty_statement"
+            | "break_statement"
+            | "continue_statement"
+            | "goto_statement"
             | "fallthrough_statement" => Ok(()),
             _ => Ok(()),
         }
@@ -1080,23 +1096,35 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
-    fn rhs_values(&mut self, exprs: &[Node<'_>], want: usize, line: usize) -> Result<Vec<Ty>, String> {
+    fn rhs_values(
+        &mut self,
+        exprs: &[Node<'_>],
+        want: usize,
+        line: usize,
+    ) -> Result<Vec<Ty>, String> {
         if exprs.len() == 1 {
             let node = exprs[0];
-            if want == 2 {
-                if let Some((first, second)) = self.try_comma_ok(node)? {
-                    return Ok(vec![first, second]);
-                }
+            if want == 2
+                && let Some((first, second)) = self.try_comma_ok(node)?
+            {
+                return Ok(vec![first, second]);
             }
             let ty = self.expr(node)?;
             if let Ty::Tuple(ts) = ty {
                 if want == 1 {
-                    return Err(err(line, "multiple-value expression in single-value context"));
+                    return Err(err(
+                        line,
+                        "multiple-value expression in single-value context",
+                    ));
                 }
                 if ts.len() != want {
                     return Err(err(
                         line,
-                        format!("assignment mismatch: {} variables but {} values", want, ts.len()),
+                        format!(
+                            "assignment mismatch: {} variables but {} values",
+                            want,
+                            ts.len()
+                        ),
                     ));
                 }
                 return Ok(ts);
@@ -1112,7 +1140,11 @@ impl<'a> Checker<'a> {
         if exprs.len() != want {
             return Err(err(
                 line,
-                format!("assignment mismatch: {} variables but {} values", want, exprs.len()),
+                format!(
+                    "assignment mismatch: {} variables but {} values",
+                    want,
+                    exprs.len()
+                ),
             ));
         }
         let mut vals = Vec::new();
@@ -1168,10 +1200,8 @@ impl<'a> Checker<'a> {
     }
 
     fn check_short_var(&mut self, node: Node<'_>) -> Result<(), String> {
-        let left = child_field(node, "left")
-            .or_else(|| named_children(node).into_iter().next());
-        let right = child_field(node, "right")
-            .or_else(|| named_children(node).into_iter().nth(1));
+        let left = child_field(node, "left").or_else(|| named_children(node).into_iter().next());
+        let right = child_field(node, "right").or_else(|| named_children(node).into_iter().nth(1));
         let (Some(left), Some(right)) = (left, right) else {
             return Ok(());
         };
@@ -1194,10 +1224,8 @@ impl<'a> Checker<'a> {
     }
 
     fn check_assignment(&mut self, node: Node<'_>) -> Result<(), String> {
-        let left = child_field(node, "left")
-            .or_else(|| named_children(node).into_iter().next());
-        let right = child_field(node, "right")
-            .or_else(|| named_children(node).into_iter().nth(1));
+        let left = child_field(node, "left").or_else(|| named_children(node).into_iter().next());
+        let right = child_field(node, "right").or_else(|| named_children(node).into_iter().nth(1));
         let (Some(left), Some(right)) = (left, right) else {
             return Ok(());
         };
@@ -1219,7 +1247,10 @@ impl<'a> Checker<'a> {
         }
         let rhs_ty = self.expr(rhs[0])?;
         if matches!(rhs_ty, Ty::Tuple(_)) {
-            return Err(err(line, "multiple-value expression in single-value context"));
+            return Err(err(
+                line,
+                "multiple-value expression in single-value context",
+            ));
         }
         let lhs_node = unwrap_element(lhs[0]);
         if lhs_node.kind() == "identifier" {
@@ -1232,8 +1263,7 @@ impl<'a> Checker<'a> {
                     return Err(err(line, format!("cannot assign to constant {name}")));
                 }
                 let base_op = op.strip_suffix('=').unwrap_or(&op);
-                let result = binary_ty(base_op, &binding.ty, &rhs_ty)
-                    .map_err(|m| err(line, m))?;
+                let result = binary_ty(base_op, &binding.ty, &rhs_ty).map_err(|m| err(line, m))?;
                 if !assignable(&result, &binding.ty) {
                     return Err(err(line, format!("cannot assign result to {name}")));
                 }
@@ -1276,7 +1306,9 @@ impl<'a> Checker<'a> {
                 Ok(result)
             }
             "selector_expression" => {
-                if let Some(operand) = child_field(node, "operand").or_else(|| named_children(node).into_iter().next()) {
+                if let Some(operand) =
+                    child_field(node, "operand").or_else(|| named_children(node).into_iter().next())
+                {
                     let _ = self.expr(operand)?;
                 }
                 Ok(Ty::Unknown)
@@ -1301,7 +1333,10 @@ impl<'a> Checker<'a> {
                     return Err(err(line, format!("cannot assign to constant {name}")));
                 }
                 if !assignable(&rhs, &binding.ty) {
-                    return Err(err(line, format!("cannot use value as {name} in assignment")));
+                    return Err(err(
+                        line,
+                        format!("cannot use value as {name} in assignment"),
+                    ));
                 }
             }
             return Ok(());
@@ -1322,14 +1357,16 @@ impl<'a> Checker<'a> {
                 Ok(())
             }
             "selector_expression" => {
-                if let Some(operand) = child_field(lhs, "operand").or_else(|| named_children(lhs).into_iter().next()) {
+                if let Some(operand) =
+                    child_field(lhs, "operand").or_else(|| named_children(lhs).into_iter().next())
+                {
                     let _ = self.expr(operand)?;
                 }
                 Ok(())
             }
             "unary_expression" => {
-                let operand = child_field(lhs, "operand")
-                    .or_else(|| named_children(lhs).into_iter().last());
+                let operand =
+                    child_field(lhs, "operand").or_else(|| named_children(lhs).into_iter().last());
                 let Some(operand) = operand else {
                     return Ok(());
                 };
@@ -1363,10 +1400,10 @@ impl<'a> Checker<'a> {
         let line = line_of(node);
         if operand.kind() == "identifier" {
             let name = self.text(operand).trim().to_string();
-            if let Some(binding) = self.lookup(&name) {
-                if binding.is_const {
-                    return Err(err(line, format!("cannot assign to constant {name}")));
-                }
+            if let Some(binding) = self.lookup(&name)
+                && binding.is_const
+            {
+                return Err(err(line, format!("cannot assign to constant {name}")));
             }
         }
         let ty = self.expr(operand)?;
@@ -1440,8 +1477,7 @@ impl<'a> Checker<'a> {
     }
 
     fn check_range_clause(&mut self, node: Node<'_>) -> Result<(), String> {
-        let right = child_field(node, "right")
-            .or_else(|| named_children(node).into_iter().last());
+        let right = child_field(node, "right").or_else(|| named_children(node).into_iter().last());
         let left = child_field(node, "left");
         let Some(right) = right else {
             return Ok(());
@@ -1555,10 +1591,7 @@ impl<'a> Checker<'a> {
                                 assignable(&ct, &tag_ty) || assignable(&tag_ty, &ct)
                             };
                             if !ok {
-                                return Err(err(
-                                    line_of(expr_node),
-                                    "case value has wrong type",
-                                ));
+                                return Err(err(line_of(expr_node), "case value has wrong type"));
                             }
                         }
                     }
@@ -1589,10 +1622,9 @@ impl<'a> Checker<'a> {
     }
 
     fn check_send(&mut self, node: Node<'_>) -> Result<(), String> {
-        let channel = child_field(node, "channel")
-            .or_else(|| named_children(node).into_iter().next());
-        let value = child_field(node, "value")
-            .or_else(|| named_children(node).into_iter().nth(1));
+        let channel =
+            child_field(node, "channel").or_else(|| named_children(node).into_iter().next());
+        let value = child_field(node, "value").or_else(|| named_children(node).into_iter().nth(1));
         let (Some(channel), Some(value)) = (channel, value) else {
             return Ok(());
         };
@@ -1621,7 +1653,11 @@ impl<'a> Checker<'a> {
             .find(|n| n.kind() == "expression_list")
             .or_else(|| {
                 let kids = named_children(node);
-                if kids.is_empty() { None } else { kids.into_iter().next() }
+                if kids.is_empty() {
+                    None
+                } else {
+                    kids.into_iter().next()
+                }
             });
         let exprs = expr_node.map(expr_list_nodes).unwrap_or_default();
         if exprs.is_empty() {
@@ -1660,7 +1696,10 @@ impl<'a> Checker<'a> {
         for (expr, expected) in exprs.iter().zip(&ctx.results) {
             let ty = self.expr(*expr)?;
             if matches!(ty, Ty::Tuple(_)) {
-                return Err(err(line, "multiple-value expression in single-value return"));
+                return Err(err(
+                    line,
+                    "multiple-value expression in single-value return",
+                ));
             }
             if !assignable(&ty, expected) {
                 return Err(err(line, "return value has wrong type"));
@@ -1702,8 +1741,8 @@ impl<'a> Checker<'a> {
             "unary_expression" => self.eval_unary(node),
             "binary_expression" => self.eval_binary(node),
             "selector_expression" => {
-                if let Some(operand) = child_field(node, "operand")
-                    .or_else(|| named_children(node).into_iter().next())
+                if let Some(operand) =
+                    child_field(node, "operand").or_else(|| named_children(node).into_iter().next())
                 {
                     let _ = self.expr(operand)?;
                 }
@@ -1716,18 +1755,18 @@ impl<'a> Checker<'a> {
             "slice_expression" => self.eval_slice(node),
             "call_expression" => self.eval_call(node),
             "type_conversion_expression" => {
-                if let Some(operand) = child_field(node, "operand")
-                    .or_else(|| named_children(node).into_iter().last())
+                if let Some(operand) =
+                    child_field(node, "operand").or_else(|| named_children(node).into_iter().last())
                 {
                     let _ = self.expr(operand)?;
                 }
-                let ty = child_field(node, "type")
-                    .or_else(|| named_children(node).into_iter().next());
+                let ty =
+                    child_field(node, "type").or_else(|| named_children(node).into_iter().next());
                 Ok(ty.map(|n| self.parse_type(n)).unwrap_or(Ty::Unknown))
             }
             "type_assertion_expression" => {
-                if let Some(operand) = child_field(node, "operand")
-                    .or_else(|| named_children(node).into_iter().next())
+                if let Some(operand) =
+                    child_field(node, "operand").or_else(|| named_children(node).into_iter().next())
                 {
                     let _ = self.expr(operand)?;
                 }
@@ -1743,8 +1782,8 @@ impl<'a> Checker<'a> {
     }
 
     fn eval_unary(&mut self, node: Node<'_>) -> Result<Ty, String> {
-        let operand = child_field(node, "operand")
-            .or_else(|| named_children(node).into_iter().last());
+        let operand =
+            child_field(node, "operand").or_else(|| named_children(node).into_iter().last());
         let Some(operand) = operand else {
             return Ok(Ty::Unknown);
         };
@@ -1791,10 +1830,8 @@ impl<'a> Checker<'a> {
     }
 
     fn eval_binary(&mut self, node: Node<'_>) -> Result<Ty, String> {
-        let left = child_field(node, "left")
-            .or_else(|| named_children(node).into_iter().next());
-        let right = child_field(node, "right")
-            .or_else(|| named_children(node).into_iter().nth(1));
+        let left = child_field(node, "left").or_else(|| named_children(node).into_iter().next());
+        let right = child_field(node, "right").or_else(|| named_children(node).into_iter().nth(1));
         let (Some(left), Some(right)) = (left, right) else {
             return Ok(Ty::Unknown);
         };
@@ -1807,10 +1844,9 @@ impl<'a> Checker<'a> {
     }
 
     fn index_eval_parts(&mut self, node: Node<'_>) -> Result<(Ty, Option<(Ty, Ty)>), String> {
-        let operand = child_field(node, "operand")
-            .or_else(|| named_children(node).into_iter().next());
-        let index = child_field(node, "index")
-            .or_else(|| named_children(node).into_iter().nth(1));
+        let operand =
+            child_field(node, "operand").or_else(|| named_children(node).into_iter().next());
+        let index = child_field(node, "index").or_else(|| named_children(node).into_iter().nth(1));
         let (Some(operand), Some(index)) = (operand, index) else {
             return Ok((Ty::Unknown, None));
         };
@@ -1851,8 +1887,8 @@ impl<'a> Checker<'a> {
     }
 
     fn eval_slice(&mut self, node: Node<'_>) -> Result<Ty, String> {
-        let operand = child_field(node, "operand")
-            .or_else(|| named_children(node).into_iter().next());
+        let operand =
+            child_field(node, "operand").or_else(|| named_children(node).into_iter().next());
         let Some(operand) = operand else {
             return Ok(Ty::Unknown);
         };
@@ -1875,13 +1911,14 @@ impl<'a> Checker<'a> {
     }
 
     fn eval_composite(&mut self, node: Node<'_>) -> Result<Ty, String> {
-        let type_node = child_field(node, "type")
-            .or_else(|| named_children(node).into_iter().next());
-        let ty = type_node
-            .map(|n| self.parse_type(n))
-            .unwrap_or(Ty::Unknown);
-        let body = child_field(node, "body")
-            .or_else(|| named_children(node).into_iter().find(|n| n.kind() == "literal_value"));
+        let type_node =
+            child_field(node, "type").or_else(|| named_children(node).into_iter().next());
+        let ty = type_node.map(|n| self.parse_type(n)).unwrap_or(Ty::Unknown);
+        let body = child_field(node, "body").or_else(|| {
+            named_children(node)
+                .into_iter()
+                .find(|n| n.kind() == "literal_value")
+        });
         let Some(body) = body else {
             return Ok(ty);
         };
@@ -1933,10 +1970,8 @@ impl<'a> Checker<'a> {
                 let inner = unwrap_element(elem);
                 let vt = self.expr(inner)?;
                 match &ty {
-                    Ty::Slice(elem_ty) | Ty::Array(elem_ty) => {
-                        if !assignable(&vt, elem_ty) {
-                            return Err(err(line, "composite literal element has wrong type"));
-                        }
+                    Ty::Slice(elem_ty) | Ty::Array(elem_ty) if !assignable(&vt, elem_ty) => {
+                        return Err(err(line, "composite literal element has wrong type"));
                     }
                     _ => {}
                 }
@@ -1946,13 +1981,18 @@ impl<'a> Checker<'a> {
     }
 
     fn eval_func_literal(&mut self, node: Node<'_>) -> Result<Ty, String> {
-        let params_node = child_field(node, "parameters")
-            .or_else(|| named_children(node).into_iter().find(|n| n.kind() == "parameter_list"));
+        let params_node = child_field(node, "parameters").or_else(|| {
+            named_children(node)
+                .into_iter()
+                .find(|n| n.kind() == "parameter_list")
+        });
         let result_node = child_field(node, "result");
         let parsed = self.parse_signature(params_node, result_node);
-        if let Some(body) = child_field(node, "body")
-            .or_else(|| named_children(node).into_iter().find(|n| n.kind() == "block"))
-        {
+        if let Some(body) = child_field(node, "body").or_else(|| {
+            named_children(node)
+                .into_iter()
+                .find(|n| n.kind() == "block")
+        }) {
             self.scopes.push(HashMap::new());
             for (name, ty) in &parsed.param_bindings {
                 if name != "_" {
@@ -1984,8 +2024,8 @@ impl<'a> Checker<'a> {
     }
 
     fn eval_call(&mut self, node: Node<'_>) -> Result<Ty, String> {
-        let func_node = child_field(node, "function")
-            .or_else(|| named_children(node).into_iter().next());
+        let func_node =
+            child_field(node, "function").or_else(|| named_children(node).into_iter().next());
         let args_node = child_field(node, "arguments").or_else(|| {
             named_children(node)
                 .into_iter()
@@ -2085,18 +2125,22 @@ impl<'a> Checker<'a> {
         }
         let mut vals: Vec<(Ty, bool)> = Vec::new();
         let mut expanded_tuple = false;
-        if evaluated.len() == 1 && !evaluated[0].spread {
-            if let Ty::Tuple(ts) = &evaluated[0].ty {
-                expanded_tuple = true;
-                for t in ts {
-                    vals.push((t.clone(), false));
-                }
+        if evaluated.len() == 1
+            && !evaluated[0].spread
+            && let Ty::Tuple(ts) = &evaluated[0].ty
+        {
+            expanded_tuple = true;
+            for t in ts {
+                vals.push((t.clone(), false));
             }
         }
         if !expanded_tuple {
             for a in evaluated {
                 if matches!(a.ty, Ty::Tuple(_)) {
-                    return Err(err(line, "multiple-value expression in single-value context"));
+                    return Err(err(
+                        line,
+                        "multiple-value expression in single-value context",
+                    ));
                 }
                 vals.push((a.ty, a.spread));
             }
@@ -2166,7 +2210,12 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn call_builtin(&mut self, name: &str, args: &[ArgNode<'_>], line: usize) -> Result<Ty, String> {
+    fn call_builtin(
+        &mut self,
+        name: &str,
+        args: &[ArgNode<'_>],
+        line: usize,
+    ) -> Result<Ty, String> {
         let mut tys = Vec::new();
         for arg in args {
             tys.push(self.expr(arg.node)?);
@@ -2226,10 +2275,14 @@ impl<'a> Checker<'a> {
                                     return Err(err(line, "append element has wrong type"));
                                 }
                             }
-                            Ty::String | Ty::UntypedString
-                                if matches!(elem, Ty::Int) => {}
+                            Ty::String | Ty::UntypedString if matches!(elem, Ty::Int) => {}
                             Ty::Unknown | Ty::Interface => {}
-                            _ => return Err(err(line, "cannot append spread argument of this type")),
+                            _ => {
+                                return Err(err(
+                                    line,
+                                    "cannot append spread argument of this type",
+                                ));
+                            }
                         }
                     } else if !assignable(&tys[i], &elem) {
                         return Err(err(line, "append element has wrong type"));
@@ -2280,7 +2333,10 @@ impl<'a> Checker<'a> {
                 match &made {
                     Ty::Slice(_) => {
                         if args.len() != 2 && args.len() != 3 {
-                            return Err(err(line, "make slice expects length and optional capacity"));
+                            return Err(err(
+                                line,
+                                "make slice expects length and optional capacity",
+                            ));
                         }
                         for a in args.iter().skip(1) {
                             if a.spread {
@@ -2299,10 +2355,8 @@ impl<'a> Checker<'a> {
                         if args.len() > 2 {
                             return Err(err(line, "make channel expects optional size"));
                         }
-                        if args.len() == 2 {
-                            if args[1].spread || !integer_like(&tys[1]) {
-                                return Err(err(line, "make channel size must be integer"));
-                            }
+                        if args.len() == 2 && (args[1].spread || !integer_like(&tys[1])) {
+                            return Err(err(line, "make channel size must be integer"));
                         }
                         Ok(made)
                     }
@@ -2310,10 +2364,8 @@ impl<'a> Checker<'a> {
                         if args.len() > 2 {
                             return Err(err(line, "make map expects optional size"));
                         }
-                        if args.len() == 2 {
-                            if args[1].spread || !integer_like(&tys[1]) {
-                                return Err(err(line, "make map size must be integer"));
-                            }
+                        if args.len() == 2 && (args[1].spread || !integer_like(&tys[1])) {
+                            return Err(err(line, "make map size must be integer"));
                         }
                         Ok(made)
                     }
@@ -2397,7 +2449,9 @@ mod tests {
 
     fn check_src(src: &str) -> Result<(), String> {
         let mut parser = tree_sitter::Parser::new();
-        parser.set_language(&tree_sitter_go::LANGUAGE.into()).unwrap();
+        parser
+            .set_language(&tree_sitter_go::LANGUAGE.into())
+            .unwrap();
         let tree = parser.parse(src, None).unwrap();
         check(tree.root_node(), src)
     }
@@ -2713,7 +2767,10 @@ func main() {
             ("func main() { for 1 { break } }", "for 1"),
             ("func main() { for i := 0; i; i++ { } }", "i; i++"),
             ("func main() { if x := 1; x { } }", "x { }"),
-            ("func main() { x := 1; switch x { case \"a\": } }", "case \"a\""),
+            (
+                "func main() { x := 1; switch x { case \"a\": } }",
+                "case \"a\"",
+            ),
             ("func main() { switch { case 1: } }", "case 1"),
         ];
         for (body, needle) in cases {
@@ -2724,18 +2781,39 @@ func main() {
     #[test]
     fn invalid_assignments() {
         let cases = [
-            ("func main() {\n    var x int = \"s\"\n}", "var x int = \"s\""),
+            (
+                "func main() {\n    var x int = \"s\"\n}",
+                "var x int = \"s\"",
+            ),
             ("func main() {\n    var b bool = 1\n}", "var b bool = 1"),
-            ("func main() {\n    var s string = true\n}", "var s string = true"),
+            (
+                "func main() {\n    var s string = true\n}",
+                "var s string = true",
+            ),
             ("func main() {\n    var p *int = 1\n}", "var p *int = 1"),
             ("func main() {\n    var i int = nil\n}", "var i int = nil"),
             ("func main() {\n    x := 1\n    x = \"s\"\n}", "x = \"s\""),
-            ("func main() {\n    var xs []int\n    xs = []string{}\n}", "xs = []string{}"),
-            ("func main() {\n    var m map[string]int\n    m = map[int]int{}\n}", "m = map[int]int{}"),
-            ("func main() {\n    var a, b int = 1, \"s\"\n}", "var a, b int = 1, \"s\""),
-            ("func main() {\n    var x int\n    x += \"s\"\n}", "x += \"s\""),
+            (
+                "func main() {\n    var xs []int\n    xs = []string{}\n}",
+                "xs = []string{}",
+            ),
+            (
+                "func main() {\n    var m map[string]int\n    m = map[int]int{}\n}",
+                "m = map[int]int{}",
+            ),
+            (
+                "func main() {\n    var a, b int = 1, \"s\"\n}",
+                "var a, b int = 1, \"s\"",
+            ),
+            (
+                "func main() {\n    var x int\n    x += \"s\"\n}",
+                "x += \"s\"",
+            ),
             ("func main() {\n    s := \"a\"\n    s++\n}", "s++"),
-            ("func main() {\n    x := 1\n    if true {\n        x = \"s\"\n    }\n}", "x = \"s\""),
+            (
+                "func main() {\n    x := 1\n    if true {\n        x = \"s\"\n    }\n}",
+                "x = \"s\"",
+            ),
         ];
         for (body, needle) in cases {
             bad(body, needle);
@@ -2764,7 +2842,10 @@ func main() {
             ("func main() {\n    const x = 1\n    x = 2\n}", "x = 2"),
             ("func main() {\n    const x = 1\n    x += 1\n}", "x += 1"),
             ("func main() {\n    const x = 1\n    x++\n}", "x++"),
-            ("func main() {\n    const x = 1\n    {\n        x = 2\n    }\n}", "x = 2"),
+            (
+                "func main() {\n    const x = 1\n    {\n        x = 2\n    }\n}",
+                "x = 2",
+            ),
             ("func main() {\n    const x = 1\n    x--\n}", "x--"),
         ];
         for (body, needle) in cases {
@@ -2806,10 +2887,22 @@ func main() {
             ("func f() int {\n    return 1, 2\n}", "return 1, 2"),
             ("func f() {\n    return 1\n}", "return 1"),
             ("func f() (int, string) {\n    return 1\n}", "return 1"),
-            ("func f() (int, string) {\n    return 1, 2\n}", "return 1, 2"),
-            ("func p() (int, int) { return 1, 2 }\nfunc f() (int, string) {\n    return p()\n}", "return p()"),
-            ("func main() {\n    f := func() string { return 1 }\n    _ = f\n}", "return 1"),
-            ("func main() {\n    f := func() int { return }\n    _ = f\n}", "return }"),
+            (
+                "func f() (int, string) {\n    return 1, 2\n}",
+                "return 1, 2",
+            ),
+            (
+                "func p() (int, int) { return 1, 2 }\nfunc f() (int, string) {\n    return p()\n}",
+                "return p()",
+            ),
+            (
+                "func main() {\n    f := func() string { return 1 }\n    _ = f\n}",
+                "return 1",
+            ),
+            (
+                "func main() {\n    f := func() int { return }\n    _ = f\n}",
+                "return }",
+            ),
         ];
         for (body, needle) in cases {
             bad(body, needle);
@@ -2841,19 +2934,46 @@ func main() {
     #[test]
     fn invalid_collections_indexing_pointers_and_channels() {
         let cases = [
-            ("func main() {\n    xs := []int{1, \"a\"}\n    _ = xs\n}", "[]int{1, \"a\"}"),
-            ("func main() {\n    m := map[string]int{\"a\": \"b\"}\n    _ = m\n}", "map[string]int{\"a\": \"b\"}"),
+            (
+                "func main() {\n    xs := []int{1, \"a\"}\n    _ = xs\n}",
+                "[]int{1, \"a\"}",
+            ),
+            (
+                "func main() {\n    m := map[string]int{\"a\": \"b\"}\n    _ = m\n}",
+                "map[string]int{\"a\": \"b\"}",
+            ),
             ("func main() {\n    x := 1\n    _ = x[0]\n}", "x[0]"),
-            ("func main() {\n    xs := []int{1}\n    _ = xs[\"a\"]\n}", "xs[\"a\"]"),
-            ("func main() {\n    m := map[string]int{}\n    _ = m[1]\n}", "m[1]"),
+            (
+                "func main() {\n    xs := []int{1}\n    _ = xs[\"a\"]\n}",
+                "xs[\"a\"]",
+            ),
+            (
+                "func main() {\n    m := map[string]int{}\n    _ = m[1]\n}",
+                "m[1]",
+            ),
             ("func main() {\n    x := 1\n    _ = x[0:1]\n}", "x[0:1]"),
-            ("func main() {\n    var xs []int\n    xs[0] = \"a\"\n}", "xs[0] = \"a\""),
-            ("func main() {\n    m := map[string]int{}\n    m[\"a\"] = \"b\"\n}", "m[\"a\"] = \"b\""),
-            ("func main() {\n    var p *int = new(int)\n    *p = \"s\"\n}", "*p = \"s\""),
+            (
+                "func main() {\n    var xs []int\n    xs[0] = \"a\"\n}",
+                "xs[0] = \"a\"",
+            ),
+            (
+                "func main() {\n    m := map[string]int{}\n    m[\"a\"] = \"b\"\n}",
+                "m[\"a\"] = \"b\"",
+            ),
+            (
+                "func main() {\n    var p *int = new(int)\n    *p = \"s\"\n}",
+                "*p = \"s\"",
+            ),
             ("func main() {\n    x := 1\n    _ = *x\n}", "_ = *x"),
             ("func main() {\n    x := 1\n    _ = <-x\n}", "_ = <-x"),
-            ("func main() {\n    ch := make(chan int, 1)\n    ch <- \"s\"\n}", "ch <- \"s\""),
-            ("func main() {\n    var p *string = new(int)\n    _ = p\n}", "var p *string = new(int)"),
+            (
+                "func main() {\n    ch := make(chan int, 1)\n    ch <- \"s\"\n}",
+                "ch <- \"s\"",
+            ),
+            (
+                "func main() {\n    var p *string = new(int)\n    _ = p\n}",
+                "var p *string = new(int)",
+            ),
         ];
         for (body, needle) in cases {
             bad(body, needle);
@@ -2866,12 +2986,21 @@ func main() {
             ("func main() { _ = len(1) }", "len(1)"),
             ("func main() { _ = cap(\"s\") }", "cap(\"s\")"),
             ("func main() { _ = append(1, 2) }", "append(1, 2)"),
-            ("func main() { _ = append([]int{1}, \"a\") }", "append([]int{1}, \"a\")"),
+            (
+                "func main() { _ = append([]int{1}, \"a\") }",
+                "append([]int{1}, \"a\")",
+            ),
             ("func main() { delete([]int{1}, 1) }", "delete([]int{1}, 1)"),
-            ("func main() { _ = make([]int, \"x\") }", "make([]int, \"x\")"),
+            (
+                "func main() { _ = make([]int, \"x\") }",
+                "make([]int, \"x\")",
+            ),
             ("func main() { _ = int() }", "int()"),
             ("func main() { _ = int(1, 2) }", "int(1, 2)"),
-            ("func main() {\n    ch := make(chan int, 1)\n    close(1)\n}", "close(1)"),
+            (
+                "func main() {\n    ch := make(chan int, 1)\n    close(1)\n}",
+                "close(1)",
+            ),
         ];
         for (body, needle) in cases {
             bad(body, needle);

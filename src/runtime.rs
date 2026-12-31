@@ -66,7 +66,9 @@ impl IntKind {
 
     fn bits(self) -> u64 {
         match self {
-            IntKind::Int | IntKind::Int64 | IntKind::Uint | IntKind::Uint64 | IntKind::Uintptr => 64,
+            IntKind::Int | IntKind::Int64 | IntKind::Uint | IntKind::Uint64 | IntKind::Uintptr => {
+                64
+            }
             IntKind::Int32 | IntKind::Uint32 => 32,
             IntKind::Int16 | IntKind::Uint16 => 16,
             IntKind::Int8 | IntKind::Uint8 => 8,
@@ -274,7 +276,7 @@ impl Vm {
         }
         self.depth += 1;
 
-        let result = (|| -> Result<Value, Signal> {
+        let result = {
             let parent = captured_env.unwrap_or_else(|| self.global.clone());
             let base = Scope::new(Some(parent));
             {
@@ -311,7 +313,7 @@ impl Vm {
                 init_mode: false,
             };
             self.execute_frame(frame)
-        })();
+        };
 
         self.depth -= 1;
         result
@@ -326,7 +328,11 @@ impl Vm {
         }
     }
 
-    fn finish_frame(&mut self, mut frame: Frame, mut panic: Option<Value>) -> Result<Value, Signal> {
+    fn finish_frame(
+        &mut self,
+        mut frame: Frame,
+        mut panic: Option<Value>,
+    ) -> Result<Value, Signal> {
         while let Some(d) = frame.defers.pop() {
             if let Some(orig) = panic.clone() {
                 let token: Rc<RefCell<Option<Value>>> = Rc::new(RefCell::new(Some(orig.clone())));
@@ -460,7 +466,7 @@ impl Vm {
                             return Err(fatal(format!(
                                 "conditional must be bool, got {}",
                                 format_value(&other)
-                            )))
+                            )));
                         }
                     };
                     if b {
@@ -503,10 +509,7 @@ impl Vm {
                                     set_cell(&cell, val)?;
                                 } else {
                                     let cell = Rc::new(RefCell::new(deep_copy_value(val)));
-                                    self.global
-                                        .vars
-                                        .borrow_mut()
-                                        .insert(name.clone(), cell);
+                                    self.global.vars.borrow_mut().insert(name.clone(), cell);
                                 }
                             } else {
                                 let existing = frame.current.vars.borrow().get(name).cloned();
@@ -514,11 +517,7 @@ impl Vm {
                                     set_cell(&cell, val)?;
                                 } else {
                                     let cell = Rc::new(RefCell::new(deep_copy_value(val)));
-                                    frame
-                                        .current
-                                        .vars
-                                        .borrow_mut()
-                                        .insert(name.clone(), cell);
+                                    frame.current.vars.borrow_mut().insert(name.clone(), cell);
                                 }
                             }
                         } else if let Some(cell) = frame.current.lookup(name) {
@@ -629,19 +628,13 @@ impl Vm {
                 let s = format_print_args(&args, true);
                 let n = s.len() as i64;
                 self.output.push_str(&s);
-                Ok(Value::Tuple(vec![
-                    Value::Int(n, IntKind::Int),
-                    Value::Nil,
-                ]))
+                Ok(Value::Tuple(vec![Value::Int(n, IntKind::Int), Value::Nil]))
             }
             "fmt.Print" => {
                 let s = format_print_args(&args, false);
                 let n = s.len() as i64;
                 self.output.push_str(&s);
-                Ok(Value::Tuple(vec![
-                    Value::Int(n, IntKind::Int),
-                    Value::Nil,
-                ]))
+                Ok(Value::Tuple(vec![Value::Int(n, IntKind::Int), Value::Nil]))
             }
             "fmt.Printf" => {
                 check_arity(name, &args, 1, usize::MAX)?;
@@ -649,10 +642,7 @@ impl Vm {
                 let s = format_printf(&fmt, &args[1..]);
                 let n = s.len() as i64;
                 self.output.push_str(&s);
-                Ok(Value::Tuple(vec![
-                    Value::Int(n, IntKind::Int),
-                    Value::Nil,
-                ]))
+                Ok(Value::Tuple(vec![Value::Int(n, IntKind::Int), Value::Nil]))
             }
             "fmt.Sprintf" => {
                 check_arity(name, &args, 1, usize::MAX)?;
@@ -676,7 +666,7 @@ impl Vm {
                         return Err(fatal(format!(
                             "invalid argument to len: {}",
                             format_value(other)
-                        )))
+                        )));
                     }
                 };
                 Ok(Value::Int(n, IntKind::Int))
@@ -691,7 +681,7 @@ impl Vm {
                         return Err(fatal(format!(
                             "invalid argument to cap: {}",
                             format_value(other)
-                        )))
+                        )));
                     }
                 };
                 Ok(Value::Int(n, IntKind::Int))
@@ -828,9 +818,7 @@ impl Vm {
                 let a = value_as_str(&args[0])?;
                 let cut = value_as_str(&args[1])?;
                 let set: Vec<char> = cut.chars().collect();
-                Ok(Value::Str(
-                    a.trim_matches(|c| set.contains(&c)).to_string(),
-                ))
+                Ok(Value::Str(a.trim_matches(|c| set.contains(&c)).to_string()))
             }
             "strings.TrimPrefix" => {
                 check_arity(name, &args, 2, 2)?;
@@ -853,7 +841,7 @@ impl Vm {
                         return Err(fatal(format!(
                             "strconv.Itoa: invalid argument {}",
                             format_value(other)
-                        )))
+                        )));
                     }
                 };
                 Ok(Value::Str(s))
@@ -862,10 +850,7 @@ impl Vm {
                 check_arity(name, &args, 1, 1)?;
                 let s = value_as_str(&args[0])?;
                 match s.parse::<i64>() {
-                    Ok(n) => Ok(Value::Tuple(vec![
-                        Value::Int(n, IntKind::Int),
-                        Value::Nil,
-                    ])),
+                    Ok(n) => Ok(Value::Tuple(vec![Value::Int(n, IntKind::Int), Value::Nil])),
                     Err(_) => Ok(Value::Tuple(vec![
                         Value::Int(0, IntKind::Int),
                         Value::Str(format!("strconv.Atoi: parsing {s:?}: invalid syntax")),
@@ -1026,20 +1011,19 @@ fn pop_bind_values(frame: &mut Frame, names_len: usize) -> Result<Vec<Value>, Si
     if names_len == 0 {
         return Ok(Vec::new());
     }
-    if names_len > 1 {
-        if matches!(frame.stack.last(), Some(Value::Tuple(_))) {
-            let top = frame.stack.pop().unwrap();
-            if let Value::Tuple(elems) = top {
-                if elems.len() != names_len {
-                    return Err(fatal(format!(
-                        "assignment mismatch: tuple has {} values, need {}",
-                        elems.len(),
-                        names_len
-                    )));
-                }
-                return Ok(elems);
-            }
+    if names_len > 1
+        && let Some(Value::Tuple(elems)) = frame.stack.last()
+    {
+        let elems = elems.clone();
+        if elems.len() != names_len {
+            return Err(fatal(format!(
+                "assignment mismatch: tuple has {} values, need {}",
+                elems.len(),
+                names_len
+            )));
         }
+        frame.stack.pop();
+        return Ok(elems);
     }
     if frame.stack.len() < names_len {
         return Err(fatal("stack underflow"));
@@ -1083,13 +1067,12 @@ fn do_return(frame: &mut Frame, n: usize) -> Result<(), Signal> {
     }
     let mut vals = pop_n_values(frame, n)?;
     vals.reverse();
-    if vals.len() == 1 && frame.results.len() > 1 {
-        if let Value::Tuple(elems) = &vals[0] {
-            if elems.len() == frame.results.len() {
-                let elems = elems.clone();
-                vals = elems;
-            }
-        }
+    if vals.len() == 1
+        && frame.results.len() > 1
+        && let Value::Tuple(elems) = &vals[0]
+        && elems.len() == frame.results.len()
+    {
+        vals = elems.clone();
     }
     if frame.results.is_empty() {
         return Ok(());
@@ -1101,8 +1084,8 @@ fn do_return(frame: &mut Frame, n: usize) -> Result<(), Signal> {
             frame.results.len()
         )));
     }
-    for i in 0..vals.len() {
-        let v = deep_copy_value(&vals[i]);
+    for (i, val) in vals.iter().enumerate() {
+        let v = deep_copy_value(val);
         if let Some(cell) = &frame.named_cells[i] {
             set_cell(cell, &v)?;
         }
@@ -1114,12 +1097,12 @@ fn do_return(frame: &mut Frame, n: usize) -> Result<(), Signal> {
 fn set_cell(cell: &Cell, val: &Value) -> Result<(), Signal> {
     let newv = deep_copy_value(val);
     let mut old = cell.borrow_mut();
-    if let (Value::Array(old_a), Value::Array(new_a)) = (&*old, &newv) {
-        if old_a.data.borrow().len() == new_a.data.borrow().len() {
-            let elems = new_a.data.borrow().clone();
-            *old_a.data.borrow_mut() = elems;
-            return Ok(());
-        }
+    if let (Value::Array(old_a), Value::Array(new_a)) = (&*old, &newv)
+        && old_a.data.borrow().len() == new_a.data.borrow().len()
+    {
+        let elems = new_a.data.borrow().clone();
+        *old_a.data.borrow_mut() = elems;
+        return Ok(());
     }
     *old = newv;
     Ok(())
@@ -1261,7 +1244,7 @@ fn builtin_constant(name: &str) -> Option<Value> {
         "math.Log2E" => f(std::f64::consts::LOG2_E),
         "math.Ln10" => f(std::f64::consts::LN_10),
         "math.Log10E" => f(std::f64::consts::LOG10_E),
-        "math.Phi" => f(1.6180339887498948),
+        "math.Phi" => f(std::f64::consts::GOLDEN_RATIO),
         "math.MaxFloat64" => f(f64::MAX),
         "math.SmallestNonzeroFloat64" => f(5e-324),
         "math.MaxFloat32" => f(f32::MAX as f64),
@@ -1368,8 +1351,7 @@ fn build_list(ty: &str, items: Vec<Value>) -> Result<Value, Signal> {
         }));
     }
     if let Some((k, v)) = parse_map_type(t) {
-        let map: Rc<RefCell<BTreeMap<MapKey, Value>>> =
-            Rc::new(RefCell::new(BTreeMap::new()));
+        let map: Rc<RefCell<BTreeMap<MapKey, Value>>> = Rc::new(RefCell::new(BTreeMap::new()));
         let mut i = 0;
         while i + 1 < items.len() {
             let key = value_as_key(&items[i])?;
@@ -1480,7 +1462,9 @@ fn index_value(base: &Value, index: &Value) -> Result<Value, Signal> {
             };
             Ok(val.unwrap_or_else(|| zero_value(&m.val_type)))
         }
-        Value::Nil => Err(panic_str("runtime error: invalid memory address or nil pointer dereference")),
+        Value::Nil => Err(panic_str(
+            "runtime error: invalid memory address or nil pointer dereference",
+        )),
         other => Err(fatal(format!(
             "cannot index value of type {}",
             format_value(other)
@@ -1683,7 +1667,7 @@ fn builtin_append(args: &[Value]) -> Result<Value, Signal> {
             return Err(fatal(format!(
                 "append: first argument must be a slice, got {}",
                 format_value(other)
-            )))
+            )));
         }
     };
     let elems = &args[1..];
@@ -1692,8 +1676,9 @@ fn builtin_append(args: &[Value]) -> Result<Value, Signal> {
     }
     let add = elems.len();
     let needed = slice.len + add;
-    if slice.data.is_some() && needed <= slice.cap {
-        let data = slice.data.as_ref().unwrap();
+    if needed <= slice.cap
+        && let Some(data) = &slice.data
+    {
         {
             let mut b = data.borrow_mut();
             for (j, e) in elems.iter().enumerate() {
@@ -1752,7 +1737,7 @@ fn builtin_copy(args: &[Value]) -> Result<Value, Signal> {
             return Err(fatal(format!(
                 "copy: destination must be a slice, got {}",
                 format_value(other)
-            )))
+            )));
         }
     };
     let src_values: Vec<Value> = match &args[1] {
@@ -1777,7 +1762,7 @@ fn builtin_copy(args: &[Value]) -> Result<Value, Signal> {
             return Err(fatal(format!(
                 "copy: source must be a slice, array, or string, got {}",
                 format_value(other)
-            )))
+            )));
         }
     };
     if dst.data.is_none() {
@@ -1871,14 +1856,14 @@ fn builtin_range(args: &[Value]) -> Result<Value, Signal> {
     let i = idx as usize;
     match &args[0] {
         Value::Slice(s) => {
-            if i < s.len {
-                if let Some(data) = &s.data {
-                    let elem = data.borrow()[s.offset + i].clone();
-                    return Ok(Value::Tuple(vec![
-                        elem,
-                        Value::Int((i + 1) as i64, IntKind::Int),
-                    ]));
-                }
+            if i < s.len
+                && let Some(data) = &s.data
+            {
+                let elem = data.borrow()[s.offset + i].clone();
+                return Ok(Value::Tuple(vec![
+                    elem,
+                    Value::Int((i + 1) as i64, IntKind::Int),
+                ]));
             }
             Ok(Value::Tuple(vec![
                 Value::Nil,
@@ -2032,7 +2017,7 @@ fn builtin_string(args: &[Value]) -> Result<Value, Signal> {
 }
 
 fn int_to_string_char(code: i128) -> String {
-    if code < 0 || code > 0x10FFFF {
+    if !(0..=0x10FFFF).contains(&code) {
         return "\u{FFFD}".to_string();
     }
     char::from_u32(code as u32)
@@ -2085,7 +2070,7 @@ fn convert_builtin(name: &str, arg: &Value) -> Result<Value, Signal> {
                 return Err(fatal(format!(
                     "cannot convert {} to {name}",
                     format_value(other)
-                )))
+                )));
             }
         };
         return if kind.signed() {
@@ -2101,7 +2086,7 @@ fn convert_builtin(name: &str, arg: &Value) -> Result<Value, Signal> {
             Value::Bool(b) => Ok(Value::Bool(*b)),
             _ => Err(fatal("cannot convert value to bool")),
         },
-        "string" => builtin_string(&[arg.clone()]),
+        "string" => builtin_string(std::slice::from_ref(arg)),
         _ => Err(fatal(format!("unknown conversion '{name}'"))),
     }
 }
@@ -2125,8 +2110,8 @@ fn choose_int_kind(lhs: &Value, rhs: &Value) -> IntKind {
     };
     match (lk, rk) {
         (Some(a), Some(b)) if a == b => a,
-        (Some(a), Some(b)) if a == IntKind::Int => b,
-        (Some(a), Some(b)) if b == IntKind::Int => a,
+        (Some(IntKind::Int), Some(b)) => b,
+        (Some(a), Some(IntKind::Int)) => a,
         (Some(a), Some(_)) => a,
         (Some(a), None) => a,
         (None, Some(b)) => b,
@@ -2209,12 +2194,7 @@ fn binary_value(op: &str, lhs: &Value, rhs: &Value) -> Result<Value, Signal> {
 }
 
 fn numeric_binary(op: &str, lhs: &Value, rhs: &Value) -> Result<Value, Signal> {
-    let numeric = |v: &Value| {
-        matches!(
-            v,
-            Value::Int(_, _) | Value::Uint(_, _) | Value::Float(_)
-        )
-    };
+    let numeric = |v: &Value| matches!(v, Value::Int(_, _) | Value::Uint(_, _) | Value::Float(_));
     if !numeric(lhs) || !numeric(rhs) {
         return Err(fatal(format!(
             "invalid operands for '{op}': {} and {}",
@@ -2237,10 +2217,8 @@ fn numeric_binary(op: &str, lhs: &Value, rhs: &Value) -> Result<Value, Signal> {
     }
     let kind = choose_int_kind(lhs, rhs);
     if kind.signed() {
-        let a = to_i64_for_kind(lhs, kind)
-            .ok_or_else(|| fatal("numeric conversion failed"))?;
-        let b = to_i64_for_kind(rhs, kind)
-            .ok_or_else(|| fatal("numeric conversion failed"))?;
+        let a = to_i64_for_kind(lhs, kind).ok_or_else(|| fatal("numeric conversion failed"))?;
+        let b = to_i64_for_kind(rhs, kind).ok_or_else(|| fatal("numeric conversion failed"))?;
         let out = match op {
             "+" => a.wrapping_add(b),
             "-" => a.wrapping_sub(b),
@@ -2265,10 +2243,8 @@ fn numeric_binary(op: &str, lhs: &Value, rhs: &Value) -> Result<Value, Signal> {
         };
         Ok(Value::Int(mask_signed(out, kind), kind))
     } else {
-        let a = to_u64_for_kind(lhs, kind)
-            .ok_or_else(|| fatal("numeric conversion failed"))?;
-        let b = to_u64_for_kind(rhs, kind)
-            .ok_or_else(|| fatal("numeric conversion failed"))?;
+        let a = to_u64_for_kind(lhs, kind).ok_or_else(|| fatal("numeric conversion failed"))?;
+        let b = to_u64_for_kind(rhs, kind).ok_or_else(|| fatal("numeric conversion failed"))?;
         let out = match op {
             "+" => a.wrapping_add(b),
             "-" => a.wrapping_sub(b),
@@ -2308,7 +2284,7 @@ fn shift_op(op: &str, lhs: &Value, rhs: &Value) -> Result<Value, Signal> {
             return Err(fatal(format!(
                 "invalid shift count {}",
                 format_value(other)
-            )))
+            )));
         }
     };
     match lhs {
@@ -2390,10 +2366,7 @@ fn binary_compare(op: &str, lhs: &Value, rhs: &Value) -> Result<Value, Signal> {
 }
 
 fn is_numeric(v: &Value) -> bool {
-    matches!(
-        v,
-        Value::Int(_, _) | Value::Uint(_, _) | Value::Float(_)
-    )
+    matches!(v, Value::Int(_, _) | Value::Uint(_, _) | Value::Float(_))
 }
 
 fn value_eq(lhs: &Value, rhs: &Value) -> Result<bool, Signal> {
@@ -2423,18 +2396,16 @@ fn value_eq(lhs: &Value, rhs: &Value) -> Result<bool, Signal> {
             }
             Ok(true)
         }
-        (Value::Slice(s), Value::Nil) | (Value::Nil, Value::Slice(s)) => {
-            Ok(s.data.is_none())
-        }
+        (Value::Slice(s), Value::Nil) | (Value::Nil, Value::Slice(s)) => Ok(s.data.is_none()),
         (Value::Map(m), Value::Nil) | (Value::Nil, Value::Map(m)) => Ok(m.data.is_none()),
         (Value::Slice(a), Value::Slice(b)) => {
             if a.data.is_none() && b.data.is_none() {
                 return Ok(true);
             }
             match (&a.data, &b.data) {
-                (Some(x), Some(y)) => Ok(Rc::ptr_eq(x, y)
-                    && a.offset == b.offset
-                    && a.len == b.len),
+                (Some(x), Some(y)) => {
+                    Ok(Rc::ptr_eq(x, y) && a.offset == b.offset && a.len == b.len)
+                }
                 _ => Ok(false),
             }
         }
@@ -2587,7 +2558,7 @@ fn format_go_float(v: f64) -> String {
     let digits: String = mant.chars().filter(|c| *c != '.').collect();
     let digits = digits.trim_end_matches('0');
     let digits = if digits.is_empty() { "0" } else { digits };
-    let out = format_digits_g(digits, exp, exp < -4 || exp >= 6);
+    let out = format_digits_g(digits, exp, !(-4..6).contains(&exp));
     if neg { format!("-{out}") } else { out }
 }
 
@@ -2677,8 +2648,7 @@ fn format_print_args(args: &[Value], always_spaces: bool) -> String {
         for (i, a) in args.iter().enumerate() {
             if i > 0 {
                 let prev = &args[i - 1];
-                let both_nostr =
-                    !matches!(prev, Value::Str(_)) && !matches!(a, Value::Str(_));
+                let both_nostr = !matches!(prev, Value::Str(_)) && !matches!(a, Value::Str(_));
                 if both_nostr {
                     out.push(' ');
                 }
@@ -2708,11 +2678,11 @@ fn apply_width(mut core: String, width: Option<usize>, flags: &str, numeric: boo
             } else if flags.contains('0') && numeric {
                 let mut out = String::new();
                 let mut chars = core.chars().peekable();
-                if let Some(&c) = chars.peek() {
-                    if c == '-' || c == '+' || c == ' ' {
-                        out.push(c);
-                        chars.next();
-                    }
+                if let Some(&c) = chars.peek()
+                    && (c == '-' || c == '+' || c == ' ')
+                {
+                    out.push(c);
+                    chars.next();
                 }
                 for _ in 0..pad {
                     out.push('0');
@@ -2902,9 +2872,9 @@ fn format_printf(fmt: &str, args: &[Value]) -> String {
                     _ => unreachable!(),
                 };
                 if neg && verb == 'c' || neg && verb == 'U' {
-                    core = format!("\u{FFFD}");
+                    core = "\u{FFFD}".to_string();
                 }
-                format!("{}", apply_width(core, width, &flags, true))
+                apply_width(core, width, &flags, true)
             }
             'q' => {
                 let s = match arg {
@@ -2946,7 +2916,7 @@ fn format_printf(fmt: &str, args: &[Value]) -> String {
                         _ => unreachable!(),
                     }
                 };
-                format!("{}", apply_width(core, width, &flags, true))
+                apply_width(core, width, &flags, true)
             }
             other => {
                 out.push_str(&format!("%!{other}({})", format_value(arg)));
@@ -3026,7 +2996,7 @@ fn go_quote_str(s: &str) -> String {
 }
 
 fn go_quote_rune(code: i128) -> String {
-    let ch = if code < 0 || code > 0x10FFFF {
+    let ch = if !(0..=0x10FFFF).contains(&code) {
         '\u{FFFD}'
     } else {
         char::from_u32(code as u32).unwrap_or('\u{FFFD}')
@@ -3046,7 +3016,7 @@ fn go_quote_rune(code: i128) -> String {
 }
 
 fn format_int_base(n: i128, base: u32) -> String {
-    if base < 2 || base > 36 {
+    if !(2..=36).contains(&base) {
         return format!("{n}");
     }
     let neg = n < 0;
