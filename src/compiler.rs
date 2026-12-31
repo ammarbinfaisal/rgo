@@ -2633,18 +2633,25 @@ impl RhsShape {
     }
 }
 
+fn index_elem_ty(ty: &Ty) -> Option<Ty> {
+    match ty {
+        Ty::Slice(elem) | Ty::Array(_, elem) | Ty::Pointer(elem) => Some((**elem).clone()),
+        _ => None,
+    }
+}
+
 #[derive(Clone)]
 enum SimpTarget<'t> {
     Blank,
-    Ident { name: String, ty: Ty },
+    Ident { runtime_name: String, ty: Ty },
     Index { base: Node<'t>, index: Node<'t> },
 }
 
 #[derive(Clone)]
 enum StoreTarget {
     Blank,
-    Ident { name: String },
-    Index { base_tmp: String, idx_tmp: String },
+    Ident { runtime_name: String },
+    Index { base_name: String, idx_tmp: String },
 }
 
 impl<'s> Compiler<'s> {
@@ -2767,7 +2774,7 @@ impl<'s> Compiler<'s> {
                                     ));
                                 }
                                 simple_targets.push(SimpTarget::Ident {
-                                    name: name.to_string(),
+                                    runtime_name: sym.runtime_name,
                                     ty: sym.ty,
                                 });
                             }
@@ -2809,8 +2816,8 @@ impl<'s> Compiler<'s> {
                         names.push("_".to_string());
                         target_tys.push(None);
                     }
-                    SimpTarget::Ident { name, ty } => {
-                        names.push(name.clone());
+                    SimpTarget::Ident { runtime_name, ty } => {
+                        names.push(runtime_name.clone());
                         target_tys.push(Some(ty.clone()));
                     }
                     SimpTarget::Index { .. } => unreachable!(),
@@ -2828,12 +2835,7 @@ impl<'s> Compiler<'s> {
                 self.ensure_single(base, &base_ev)?;
                 let idx_ev = self.compile_expr(index)?;
                 self.ensure_single(index, &idx_ev)?;
-                let elem_ty = match &base_ev.ty {
-                    Ty::Slice(elem) => Some((**elem).clone()),
-                    Ty::Array(_, elem) => Some((**elem).clone()),
-                    Ty::Pointer(elem) => Some((**elem).clone()),
-                    _ => None,
-                };
+                let elem_ty = index_elem_ty(&base_ev.ty);
                 let val_ev = self.compile_expr_expect(exprs[0], elem_ty.as_ref())?;
                 self.ensure_single(exprs[0], &val_ev)?;
                 self.emit(Instr::StoreIndex);
@@ -2851,31 +2853,23 @@ impl<'s> Compiler<'s> {
                     store_targets.push(StoreTarget::Blank);
                     target_tys.push(None);
                 }
-                SimpTarget::Ident { name, ty } => {
-                    store_targets.push(StoreTarget::Ident { name: name.clone() });
+                SimpTarget::Ident { runtime_name, ty } => {
+                    store_targets.push(StoreTarget::Ident {
+                        runtime_name: runtime_name.clone(),
+                    });
                     target_tys.push(Some(ty.clone()));
                 }
                 SimpTarget::Index { base, index } => {
                     let base = *base;
                     let index = *index;
-                    let base_ev = self.compile_expr(base)?;
-                    self.ensure_single(base, &base_ev)?;
+                    let (base_ty, base_name) = self.prepare_index_base(base, "base")?;
                     let idx_ev = self.compile_expr(index)?;
                     self.ensure_single(index, &idx_ev)?;
-                    let base_tmp = self.fresh_temp("base");
                     let idx_tmp = self.fresh_temp("idx");
-                    self.emit(Instr::Bind(
-                        vec![base_tmp.clone(), idx_tmp.clone()],
-                        true,
-                    ));
-                    let elem_ty = match &base_ev.ty {
-                        Ty::Slice(elem) => Some((**elem).clone()),
-                        Ty::Array(_, elem) => Some((**elem).clone()),
-                        Ty::Pointer(elem) => Some((**elem).clone()),
-                        _ => None,
-                    };
+                    self.emit(Instr::Bind(vec![idx_tmp.clone()], true));
+                    let elem_ty = index_elem_ty(&base_ty);
                     target_tys.push(elem_ty);
-                    store_targets.push(StoreTarget::Index { base_tmp, idx_tmp });
+                    store_targets.push(StoreTarget::Index { base_name, idx_tmp });
                 }
             }
         }
@@ -2887,12 +2881,12 @@ impl<'s> Compiler<'s> {
         for (target, val_tmp) in store_targets.iter().zip(val_temps.iter()) {
             match target {
                 StoreTarget::Blank => {}
-                StoreTarget::Ident { name } => {
+                StoreTarget::Ident { runtime_name } => {
                     self.emit(Instr::Load(val_tmp.clone()));
-                    self.emit(Instr::Bind(vec![name.clone()], false));
+                    self.emit(Instr::Bind(vec![runtime_name.clone()], false));
                 }
-                StoreTarget::Index { base_tmp, idx_tmp } => {
-                    self.emit(Instr::Load(base_tmp.clone()));
+                StoreTarget::Index { base_name, idx_tmp } => {
+                    self.emit(Instr::Load(base_name.clone()));
                     self.emit(Instr::Load(idx_tmp.clone()));
                     self.emit(Instr::Load(val_tmp.clone()));
                     self.emit(Instr::StoreIndex);
@@ -2901,6 +2895,37 @@ impl<'s> Compiler<'s> {
             }
         }
         Ok(())
+    }
+
+    fn direct_indexable_var(&self, node: Node) -> Option<(String, Ty)> {
+        let mut node = node;
+        while node.kind() == "parenthesized_expression" {
+            node = node.named_child(0)?;
+        }
+        if node.kind() != "identifier" {
+            return None;
+        }
+        let name = self.text(node);
+        let sym = self.lookup(name)?;
+        if sym.kind != SymKind::Var {
+            return None;
+        }
+        if matches!(sym.ty, Ty::Array(..)) {
+            Some((sym.runtime_name, sym.ty))
+        } else {
+            None
+        }
+    }
+
+    fn prepare_index_base(&mut self, base: Node, temp_prefix: &str) -> Result<(Ty, String), String> {
+        if let Some((runtime_name, ty)) = self.direct_indexable_var(base) {
+            return Ok((ty, runtime_name));
+        }
+        let base_ev = self.compile_expr(base)?;
+        self.ensure_single(base, &base_ev)?;
+        let base_tmp = self.fresh_temp(temp_prefix);
+        self.emit(Instr::Bind(vec![base_tmp.clone()], true));
+        Ok((base_ev.ty, base_tmp))
     }
 
     fn compile_compound_assignment(
@@ -2935,7 +2960,7 @@ impl<'s> Compiler<'s> {
                 let ev = self.compile_expr_expect(rhs, Some(&sym.ty))?;
                 self.ensure_single(rhs, &ev)?;
                 self.emit(Instr::Binary(base_op));
-                self.emit(Instr::Bind(vec![name.to_string()], false));
+                self.emit(Instr::Bind(vec![sym.runtime_name], false));
                 Ok(())
             }
             "index_expression" => {
@@ -2945,31 +2970,21 @@ impl<'s> Compiler<'s> {
                 let index = target
                     .child_by_field_name("index")
                     .ok_or_else(|| self.err_node(target, "invalid assignment target"))?;
-                let base_ev = self.compile_expr(base)?;
-                self.ensure_single(base, &base_ev)?;
+                let (base_ty, base_name) = self.prepare_index_base(base, "cbase")?;
                 let idx_ev = self.compile_expr(index)?;
                 self.ensure_single(index, &idx_ev)?;
-                let base_tmp = self.fresh_temp("cbase");
                 let idx_tmp = self.fresh_temp("cidx");
-                self.emit(Instr::Bind(
-                    vec![base_tmp.clone(), idx_tmp.clone()],
-                    true,
-                ));
-                self.emit(Instr::Load(base_tmp.clone()));
+                self.emit(Instr::Bind(vec![idx_tmp.clone()], true));
+                self.emit(Instr::Load(base_name.clone()));
                 self.emit(Instr::Load(idx_tmp.clone()));
                 self.emit(Instr::Index);
-                let elem_ty = match &base_ev.ty {
-                    Ty::Slice(elem) => Some((**elem).clone()),
-                    Ty::Array(_, elem) => Some((**elem).clone()),
-                    Ty::Pointer(elem) => Some((**elem).clone()),
-                    _ => None,
-                };
+                let elem_ty = index_elem_ty(&base_ty);
                 let ev = self.compile_expr_expect(rhs, elem_ty.as_ref())?;
                 self.ensure_single(rhs, &ev)?;
                 self.emit(Instr::Binary(base_op));
                 let val_tmp = self.fresh_temp("cval");
                 self.emit(Instr::Bind(vec![val_tmp.clone()], true));
-                self.emit(Instr::Load(base_tmp));
+                self.emit(Instr::Load(base_name));
                 self.emit(Instr::Load(idx_tmp));
                 self.emit(Instr::Load(val_tmp));
                 self.emit(Instr::StoreIndex);
@@ -3004,7 +3019,7 @@ impl<'s> Compiler<'s> {
                     self.emit(Instr::Push(Literal::Int(1)));
                 }
                 self.emit(Instr::Binary(op.to_string()));
-                self.emit(Instr::Bind(vec![name.to_string()], false));
+                self.emit(Instr::Bind(vec![sym.runtime_name], false));
                 Ok(())
             }
             "index_expression" => {
@@ -3014,24 +3029,24 @@ impl<'s> Compiler<'s> {
                 let index = target
                     .child_by_field_name("index")
                     .ok_or_else(|| self.err_node(target, "invalid increment target"))?;
-                let base_ev = self.compile_expr(base)?;
-                self.ensure_single(base, &base_ev)?;
+                let (base_ty, base_name) = self.prepare_index_base(base, "ibase")?;
                 let idx_ev = self.compile_expr(index)?;
                 self.ensure_single(index, &idx_ev)?;
-                let base_tmp = self.fresh_temp("ibase");
                 let idx_tmp = self.fresh_temp("iidx");
-                self.emit(Instr::Bind(
-                    vec![base_tmp.clone(), idx_tmp.clone()],
-                    true,
-                ));
-                self.emit(Instr::Load(base_tmp.clone()));
+                self.emit(Instr::Bind(vec![idx_tmp.clone()], true));
+                self.emit(Instr::Load(base_name.clone()));
                 self.emit(Instr::Load(idx_tmp.clone()));
                 self.emit(Instr::Index);
-                self.emit(Instr::Push(Literal::Int(1)));
+                let elem_ty = index_elem_ty(&base_ty);
+                if elem_ty.as_ref().is_some_and(Ty::is_float) {
+                    self.emit(Instr::Push(Literal::Float(1.0)));
+                } else {
+                    self.emit(Instr::Push(Literal::Int(1)));
+                }
                 self.emit(Instr::Binary(op.to_string()));
                 let val_tmp = self.fresh_temp("ival");
                 self.emit(Instr::Bind(vec![val_tmp.clone()], true));
-                self.emit(Instr::Load(base_tmp));
+                self.emit(Instr::Load(base_name));
                 self.emit(Instr::Load(idx_tmp));
                 self.emit(Instr::Load(val_tmp));
                 self.emit(Instr::StoreIndex);
