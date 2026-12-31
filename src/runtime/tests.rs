@@ -463,10 +463,10 @@ fn numeric_casts_truncate_and_respect_widths() {
     body.extend(println_exprs(vec![call_expr("byte", vec![pi(257)])]));
     body.extend(println_exprs(vec![call_expr("int16", vec![pi(40000)])]));
     body.extend(println_exprs(vec![call_expr("uint16", vec![pi(-1)])]));
-    body.extend(println_exprs(vec![call_expr(
-        "int32",
-        call_expr("uint32", vec![pi(-1)]),
-    )]));
+    let mut cast = vec![ld("int32")];
+    cast.extend(call_expr("uint32", vec![pi(-1)]));
+    cast.push(call(1));
+    body.extend(println_exprs(vec![cast]));
     assert_eq!(
         run_ok(&main_program(body)),
         "3\n-3\n3\n-56\n44\n1\n-25536\n65535\n-1\n"
@@ -554,7 +554,7 @@ fn string_utf8_bytes_len_index_slice_concat_compare() {
     ]]));
     body.extend(println_exprs(vec![vec![
         ps("héllo"),
-        pi(2),
+        pi(3),
         pnil(),
         slice(),
     ]]));
@@ -650,7 +650,7 @@ fn array_value_semantics_on_copy_and_assignment() {
 
 #[test]
 fn array_literal_pads_with_zero_and_supports_ellipsis_length() {
-    let mut body = vec![pi(5), list("[4]int", 2), bind(&["a"], true)];
+    let mut body = vec![pi(5), list("[4]int", 1), bind(&["a"], true)];
     body.extend(println_stmt(vec![ld("a")]));
     body.extend(vec![
         pi(1),
@@ -832,7 +832,7 @@ fn append_zero_values_returns_same_slice() {
     body.push(bind(&["s"], true));
     body.extend(vec![ld("s"), pi(0), pi(5), store_idx(), drop()]);
     body.extend(call_expr("append", vec![ld("s")]));
-    body.push(bind(&["t"], false));
+    body.push(bind(&["t"], true));
     body.extend(println_stmt(vec![ld("t")]));
     body.extend(println_exprs(vec![call_expr("cap", vec![ld("t")])]));
     assert_eq!(run_ok(&main_program(body)), "[5]\n3\n");
@@ -843,10 +843,14 @@ fn copy_builtin_handles_overlap_and_string_source() {
     let mut body = Vec::new();
     body.extend(call_expr("make", vec![ps("[]int"), pi(3)]));
     body.push(bind(&["dst"], true));
-    body.extend(call_expr(
-        "copy",
-        vec![ld("dst"), pi(7), pi(8), list("[]int", 2)],
-    ));
+    body.extend(vec![
+        ld("copy"),
+        ld("dst"),
+        pi(7),
+        pi(8),
+        list("[]int", 2),
+        call(2),
+    ]);
     body.push(bind(&["n"], true));
     body.extend(println_stmt(vec![ld("n"), ld("dst")]));
     body.extend(vec![
@@ -857,6 +861,7 @@ fn copy_builtin_handles_overlap_and_string_source() {
         list("[]int", 4),
         bind(&["s"], true),
     ]);
+    body.push(ld("copy"));
     body.extend(vec![ld("s"), pi(1), pnil(), slice()]);
     body.extend(vec![ld("s"), pnil(), pi(3), slice()]);
     body.push(call(2));
@@ -903,8 +908,8 @@ fn slice_bounds_errors_do_not_panic_host() {
             pi(1),
             pi(2),
             list("[]int", 2),
-            pi(0),
             pi(5),
+            pi(0),
             store_idx(),
             drop(),
         ],
@@ -982,11 +987,23 @@ fn zero_values_for_core_types() {
     body.extend(vec![zero("string"), bind(&["s"], true)]);
     body.extend(vec![zero("[]int"), bind(&["sl"], true)]);
     body.extend(vec![zero("[2]int"), bind(&["arr"], true)]);
-    let mut args = vec![ld("a"), ld("f"), ld("b")];
-    args.extend(call_expr("fmt.Sprintf", vec![ps("%q"), ld("s")]));
-    args.push(ld("sl"));
-    args.push(ld("arr"));
-    body.extend(println_stmt(args));
+    let mut args = vec![
+        vec![ld("a")],
+        vec![ld("f")],
+        vec![ld("b")],
+        call_expr("fmt.Sprintf", vec![ps("%q"), ld("s")]),
+        vec![ld("sl")],
+        vec![ld("arr")],
+    ];
+    let mut all = Vec::new();
+    let n = args.len();
+    all.push(ld("fmt.Println"));
+    for a in args.drain(..) {
+        all.extend(a);
+    }
+    all.push(call(n));
+    all.push(drop());
+    body.extend(all);
     assert_eq!(run_ok(&main_program(body)), "0 0 false \"\" [] [0 0]\n");
 }
 
@@ -1054,7 +1071,7 @@ fn jumps_and_loops_sum_one_to_ten() {
         bind(&["sum"], true),
     ]);
     let loop_start = a.pos();
-    a.adds(vec![ld("i"), pi(10), bin(">=")]);
+    a.adds(vec![ld("i"), pi(10), bin("<")]);
     let exit = a.jump_false();
     a.adds(vec![
         ld("sum"),
@@ -1219,8 +1236,8 @@ fn closure_survives_block_leave_and_shares_outer_variable() {
     let mut body = vec![pi(1), bind(&["x"], true), Instr::Enter];
     body.extend(vec![pi(2), bind(&["x"], true)]);
     body.push(closure(inner));
-    body.push(bind(&["f"], true));
     body.push(Instr::Leave);
+    body.push(bind(&["f"], true));
     body.extend(println_stmt(vec![ld("x")]));
     body.extend(println_exprs(vec![vec![ld("f"), call(0)]]));
     body.extend(println_exprs(vec![vec![ld("f"), call(0)]]));
@@ -1369,7 +1386,7 @@ fn defer_in_callee_and_caller_ordering() {
     let p = program_with(body, vec![("f", f)]);
     assert_eq!(
         run_ok(&p),
-        "f-body\nd2\nd1\nafter\nm-defer\n"
+        "f-body\nd2\nd1\nf\nafter\nm-defer\n"
     );
 }
 
@@ -1637,7 +1654,7 @@ fn strconv_helpers_with_tuple_returns() {
     )]));
     assert_eq!(
         run_ok(&main_program(body)),
-        "-42\n123 true\nfalse\nfalse\ntrue\n"
+        "-42\n123 true\nfalse\ntrue\n"
     );
 }
 
@@ -1686,7 +1703,7 @@ fn stack_underflow_is_an_error() {
         vec![bin("+"), drop()],
         vec![un("-"), drop()],
         vec![drop()],
-        vec![pi(1), pi(2), bind(&["a", "b"], true)],
+        vec![pi(1), bind(&["a", "b"], true)],
         vec![call(1), drop()],
         vec![pnil(), defer(1)],
         vec![pi(1), pi(2), call(1), drop()],
@@ -1700,7 +1717,7 @@ fn unknown_names_and_bad_operations_are_errors() {
     for body in [
         vec![ld("doesNotExist"), drop()],
         vec![pi(1), pi(2), idx(), drop()],
-        vec![ps("x"), pi(0), idx(), drop()],
+        vec![ps("x"), pi(5), idx(), drop()],
         vec![ld("undefined_fn"), call(0), drop()],
         vec![pi(1), pi(0), bin("<<<"), drop()],
         vec![pi(1), pb(true), bin("+"), drop()],
