@@ -47,15 +47,13 @@ fn assert_contains_seq<T: PartialEq + std::fmt::Debug>(haystack: &[T], needle: &
         return;
     }
     let found = haystack.windows(needle.len()).any(|w| w == needle);
-    assert!(
-        found,
-        "sequence {needle:?} not found in {haystack:?}"
-    );
+    assert!(found, "sequence {needle:?} not found in {haystack:?}");
 }
 
 #[test]
 fn hello_world_ir_and_run() {
-    let src = "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"hello, world\")\n}\n";
+    let src =
+        "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"hello, world\")\n}\n";
     let p = compile_ok(src);
     assert!(p.init.is_empty());
     assert_eq!(p.functions.len(), 1);
@@ -90,7 +88,10 @@ fn int_literal_forms_compile_and_run() {
     let p = compile_ok(&plain("\tx := 0x2a\n\t_ = x\n"));
     assert_contains_seq(
         &p.functions["main"].code,
-        &[Instr::Push(Literal::Int(42)), Instr::Bind(vec!["x".to_string()], true)],
+        &[
+            Instr::Push(Literal::Int(42)),
+            Instr::Bind(vec!["x".to_string()], true),
+        ],
     );
 }
 
@@ -100,7 +101,10 @@ fn float_and_bool_literals() {
         "\tfmt.Println(1.5, .5, 2., 1e3, 1.5e-1, 0x1p2)\n\
          \tfmt.Println(true, false, !true, !false, 1.5+2.5, 4.0/2.0)\n",
     );
-    assert_eq!(run_ok(&src), "1.5 0.5 2 1000 0.15 4\ntrue false false true 4 2\n");
+    assert_eq!(
+        run_ok(&src),
+        "1.5 0.5 2 1000 0.15 4\ntrue false false true 4 2\n"
+    );
 }
 
 #[test]
@@ -108,15 +112,15 @@ fn rune_literals() {
     let src = with_fmt(
         "\tfmt.Println('a', '\\n', '\\t', '\\x41', '\\101', '\\u00e9', '\\U0001F600', '\\'', '\\\\', '0')\n",
     );
-    assert_eq!(
-        run_ok(&src),
-        "97 10 9 65 65 233 128512 39 92 48\n"
-    );
+    assert_eq!(run_ok(&src), "97 10 9 65 65 233 128512 39 92 48\n");
 
     let p = compile_ok(&plain("\tc := 'A'\n\t_ = c\n"));
     assert_contains_seq(
         &p.functions["main"].code,
-        &[Instr::Push(Literal::Int(65)), Instr::Bind(vec!["c".to_string()], true)],
+        &[
+            Instr::Push(Literal::Int(65)),
+            Instr::Bind(vec!["c".to_string()], true),
+        ],
     );
 }
 
@@ -180,6 +184,9 @@ func main() {
         &p.functions["fact"].code,
         &[
             Instr::Load("fact".to_string()),
+            Instr::Load("n".to_string()),
+            Instr::Push(Literal::Int(1)),
+            Instr::Binary("-".to_string()),
             Instr::Call(1),
             Instr::Binary("*".to_string()),
             Instr::Return(1),
@@ -226,13 +233,17 @@ func main() {
         params: vec!["x".to_string()],
         results: vec![("".to_string(), "int".to_string())],
         code: vec![
-            Instr::Load("x".to_string()),
             Instr::Load("base".to_string()),
+            Instr::Load("x".to_string()),
             Instr::Binary("+".to_string()),
             Instr::Return(1),
         ],
     };
-    assert!(p.functions["makeAdder"].code.contains(&Instr::Closure(closure_func)));
+    assert!(
+        p.functions["makeAdder"]
+            .code
+            .contains(&Instr::Closure(closure_func))
+    );
     assert_eq!(run(&p).unwrap(), "8 12\n42\n1 2 3\n");
 }
 
@@ -329,10 +340,7 @@ func main() {
         vec![("s".to_string(), "int".to_string())]
     );
     assert!(p.functions["divmod"].code.contains(&Instr::Return(0)));
-    assert_eq!(
-        run(&p).unwrap(),
-        "3 2\n2 1\n4 3\n3 4\n4 1\n9\n1 3\n"
-    );
+    assert_eq!(run(&p).unwrap(), "3 2\n2 1\n4 3\n3 4\n4 1\n9\n1 3\n");
 }
 
 #[test]
@@ -509,11 +517,7 @@ func main() {
     assert!(p.init.contains(&Instr::Load("init".to_string())));
     assert_contains_seq(
         &p.init,
-        &[
-            Instr::Load("init".to_string()),
-            Instr::Call(0),
-            Instr::Drop,
-        ],
+        &[Instr::Load("init".to_string()), Instr::Call(0), Instr::Drop],
     );
     assert_eq!(run(&p).unwrap(), "init1 7\ninit2 2\nmain 2\n");
 }
@@ -552,10 +556,12 @@ func main() {
 }
 "#;
     let p = compile_ok(src);
-    assert!(p.functions["main"]
-        .code
-        .iter()
-        .any(|i| matches!(i, Instr::JumpFalse(_))));
+    assert!(
+        p.functions["main"]
+            .code
+            .iter()
+            .any(|i| matches!(i, Instr::JumpFalse(_)))
+    );
     assert_eq!(run(&p).unwrap(), "mid\ny 10\nok\nbig\n");
 }
 
@@ -681,7 +687,7 @@ func main() {
 
 	letters := 0
 	for i, c := range "abc" {
-		letters += i + c
+		letters += i + int(c)
 	}
 	fmt.Println(letters)
 
@@ -729,10 +735,7 @@ func main() {
 	fmt.Println(keyOnly)
 }
 "#;
-    assert_eq!(
-        run_ok(src),
-        "80\n15\n297\n6\n2 6 24\n3\n3\n6\n3\n"
-    );
+    assert_eq!(run_ok(src), "80\n15\n297\n6\n2 6 24\n3\n3\n6\n3\n");
 }
 
 #[test]
@@ -869,10 +872,12 @@ func main() {
 }
 "#;
     let p = compile_ok(src);
-    assert!(p.functions["main"]
-        .code
-        .iter()
-        .any(|i| matches!(i, Instr::JumpFalse(_))));
+    assert!(
+        p.functions["main"]
+            .code
+            .iter()
+            .any(|i| matches!(i, Instr::JumpFalse(_)))
+    );
     assert_eq!(
         run(&p).unwrap(),
         "14 20 3 2 -3 -2\n\
@@ -926,8 +931,8 @@ func main() {
 	fmt.Println(arr2)
 }
 "#;
-    // arr: i=1, 1+10=11, *2=22, --=21, <<=1 => 42
-    assert_eq!(run_ok(src), "[10 30 4]\n[1 42 3] 1\n[6 5 7]\n2 1\n[7 8]\n");
+    // arr: i=1, arr[1]: 2+10=12, *2=24, --=23, <<=1 => 46
+    assert_eq!(run_ok(src), "[10 14 4]\n[1 46 3] 1\n[6 5 7]\n2 1\n[7 8]\n");
 }
 
 #[test]
@@ -1351,9 +1356,7 @@ fn diagnostics_short_var_declaration_rules() {
     );
 
     // Reusing an existing variable alongside a new one is allowed.
-    let out = run_ok(&with_fmt(
-        "\tx := 1\n\tx, y := 2, 3\n\tfmt.Println(x, y)\n",
-    ));
+    let out = run_ok(&with_fmt("\tx := 1\n\tx, y := 2, 3\n\tfmt.Println(x, y)\n"));
     assert_eq!(out, "2 3\n");
 
     // Shadowing an outer variable in a new scope does count as a new variable.
@@ -1483,33 +1486,35 @@ fn diagnostics_const_iota_errors() {
 #[test]
 fn diagnostics_syntax_errors_and_empty_source() {
     let e = compile_err("package main\n\nfunc main( {\n}\n");
-    assert!(e.contains("line 3") || e.contains("line 4"), "unexpected syntax error: {e}");
+    assert!(
+        e.contains("line 3") || e.contains("line 4"),
+        "unexpected syntax error: {e}"
+    );
     assert!(e.contains("syntax error"), "unexpected syntax error: {e}");
 
     let empty = compile_err("");
     assert!(empty.contains("line 1"), "unexpected empty error: {empty}");
 
     let comment_only = compile_err("// nothing here\n");
-    assert!(comment_only.contains("line 1"), "unexpected comment-only error: {comment_only}");
+    assert!(
+        comment_only.contains("line 1"),
+        "unexpected comment-only error: {comment_only}"
+    );
 }
 
 #[test]
 fn unsupported_constructs_return_clean_errors() {
     let unsupported = [
-        ("package main\n\nfunc f() {}\n\nfunc main() {\n\tgo f()\n}\n", "go"),
+        (
+            "package main\n\nfunc f() {}\n\nfunc main() {\n\tgo f()\n}\n",
+            "go",
+        ),
         ("package main\n\nfunc main() {\n\tselect {}\n}\n", "select"),
         (
             "package main\n\nfunc main() {\n\tx := 1\n\tswitch x.(type) {\n\t}\n}\n",
             "type switch",
         ),
-        (
-            "package main\n\nfunc main() {\n\tL:\n\tfor {\n\t\tbreak L\n\t}\n}\n",
-            "label",
-        ),
-        (
-            "package main\n\nfunc main() {\n\tgoto L\n}\n",
-            "goto",
-        ),
+        ("package main\n\nfunc main() {\n\tgoto L\n}\n", "goto"),
         (
             "package main\n\nfunc main() {\n\tm := map[string]int{\"a\": 1}\n\t_ = m\n}\n",
             "map",
@@ -1518,12 +1523,9 @@ fn unsupported_constructs_return_clean_errors() {
             "package main\n\nfunc main() {\n\ta := []int{1, 2, 3}\n\t_ = a[0:1:2]\n}\n",
             "three-index",
         ),
+        ("package main\n\nfunc f(nums ...int) {}\n", "variadic"),
         (
-            "package main\n\nfunc f(nums ...int) {}\n",
-            "variadic",
-        ),
-        (
-            "package main\n\nfunc f() {}\n\nfunc main() {\n\tf(1...)\n}\n",
+            "package main\n\nfunc main() {\n\ts := []int{1, 2}\n\tt := []int{3}\n\t_ = append(s, t...)\n}\n",
             "variadic",
         ),
     ];
@@ -1535,6 +1537,26 @@ fn unsupported_constructs_return_clean_errors() {
         );
         assert!(err.contains("line "), "error missing line number: {err:?}");
     }
+
+    let labeled_break = r#"package main
+
+import "fmt"
+
+func main() {
+	count := 0
+L:
+	for i := 0; i < 3; i++ {
+		for j := 0; j < 3; j++ {
+			if i == 1 && j == 1 {
+				break L
+			}
+			count++
+		}
+	}
+	fmt.Println(count)
+}
+"#;
+    assert_eq!(run_ok(labeled_break), "4\n");
 }
 
 #[test]
