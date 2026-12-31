@@ -1485,7 +1485,7 @@ impl<'a> Checker<'a> {
         let right_ty = self.expr(right)?;
         let (key_ty, val_ty) = match right_ty {
             Ty::Slice(elem) | Ty::Array(elem) => (Ty::Int, *elem),
-            Ty::String => (Ty::Int, Ty::Int),
+            Ty::String | Ty::UntypedString => (Ty::Int, Ty::Int),
             Ty::Map(k, v) => (*k, *v),
             Ty::Chan(elem) => (*elem, Ty::Unknown),
             Ty::Int | Ty::UntypedInt | Ty::UntypedRune => (Ty::Int, Ty::Unknown),
@@ -1866,7 +1866,7 @@ impl<'a> Checker<'a> {
                 }
                 Ok(((*v).clone(), Some(((*v).clone(), Ty::Bool))))
             }
-            Ty::String => {
+            Ty::String | Ty::UntypedString => {
                 if !integer_like(&idx_ty) {
                     return Err(err(line, "invalid index type for string"));
                 }
@@ -1904,7 +1904,7 @@ impl<'a> Checker<'a> {
         match base_ty {
             Ty::Slice(_) => Ok(base_ty),
             Ty::Array(elem) => Ok(Ty::Slice(elem)),
-            Ty::String => Ok(Ty::String),
+            Ty::String | Ty::UntypedString => Ok(base_ty),
             Ty::Unknown | Ty::Interface => Ok(Ty::Unknown),
             _ => Err(err(line_of(node), "cannot slice value of this type")),
         }
@@ -3013,5 +3013,40 @@ func main() {
             "func main() {\n    for i := range []string{\"a\"} {\n        var s string = i\n        _ = s\n    }\n}",
             "var s string = i",
         );
+    }
+
+    #[test]
+    fn valid_untyped_string_index_slice_len_and_range() {
+        ok(r#"const prog = "abc"
+func main() {
+    _ = prog[0]
+    _ = prog[1:]
+    _ = prog[0:2]
+    _ = len(prog)
+    for i, c := range prog {
+        _ = i
+        _ = c
+    }
+    _ = "abc"[1]
+    _ = "abc"[1:3]
+    _ = len("abc")
+    for range "abc" {
+    }
+}"#);
+    }
+
+    #[test]
+    fn valid_range_over_integer_literals() {
+        ok(r#"const n = 4
+func main() {
+    for i := range 3 {
+        _ = i
+    }
+    for range 3 {
+    }
+    for i := range n {
+        _ = i
+    }
+}"#);
     }
 }
