@@ -464,6 +464,17 @@ vendored_tests! {
     turing => "turing.go",
     varinit => "varinit.go",
     bug028 => "fixedbugs/bug028.go",
+    ken_divmod => "ken/divmod.go",
+    ken_for => "ken/for.go",
+    ken_litfun => "ken/litfun.go",
+    ken_mfunc => "ken/mfunc.go",
+    ken_robfor => "ken/robfor.go",
+    ken_shift => "ken/shift.go",
+    ken_simpfun => "ken/simpfun.go",
+    ken_simpswitch => "ken/simpswitch.go",
+    ken_simpvar => "ken/simpvar.go",
+    ken_slicearray => "ken/slicearray.go",
+    ken_sliceslice => "ken/sliceslice.go",
 }
 
 #[test]
