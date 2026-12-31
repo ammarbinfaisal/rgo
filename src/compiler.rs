@@ -7,8 +7,8 @@ use tree_sitter::{Node, Parser};
 mod tests;
 
 const BASIC_TYPES: &[&str] = &[
-    "bool", "byte", "error", "float32", "float64", "int", "int8", "int16", "int32",
-    "int64", "rune", "string", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr",
+    "bool", "byte", "error", "float32", "float64", "int", "int8", "int16", "int32", "int64",
+    "rune", "string", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr",
 ];
 
 fn is_integer_basic(name: &str) -> bool {
@@ -131,16 +131,6 @@ impl CVal {
             CVal::Nil => Literal::Nil,
         }
     }
-
-    fn ty(&self) -> Ty {
-        match self {
-            CVal::Int(_) => Ty::Basic("int".to_string()),
-            CVal::Float(_) => Ty::Basic("float64".to_string()),
-            CVal::Bool(_) => Ty::Basic("bool".to_string()),
-            CVal::Str(_) => Ty::Basic("string".to_string()),
-            CVal::Nil => Ty::Nil,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -148,7 +138,6 @@ enum SymKind {
     Var,
     Const,
     Func,
-    Type,
 }
 
 #[derive(Clone, Debug)]
@@ -378,24 +367,32 @@ fn field_children<'t>(node: Node<'t>, field: &str) -> Vec<Node<'t>> {
 
 fn find_syntax_error(node: Node) -> Option<(usize, String)> {
     if node.is_missing() {
-        return Some((node.start_position().row + 1, format!("missing {}", node.kind())));
+        return Some((
+            node.start_position().row + 1,
+            format!("missing {}", node.kind()),
+        ));
     }
     if node.is_error() {
-        return Some((node.start_position().row + 1, "unexpected token".to_string()));
+        return Some((
+            node.start_position().row + 1,
+            "unexpected token".to_string(),
+        ));
     }
     if !node.has_error() {
         return None;
     }
     for i in 0..node.child_count() {
-        if let Some(child) = node.child(i) {
-            if child.has_error() || child.is_error() || child.is_missing() {
-                if let Some(found) = find_syntax_error(child) {
-                    return Some(found);
-                }
-            }
+        if let Some(child) = node.child(i)
+            && (child.has_error() || child.is_error() || child.is_missing())
+            && let Some(found) = find_syntax_error(child)
+        {
+            return Some(found);
         }
     }
-    Some((node.start_position().row + 1, "unexpected token".to_string()))
+    Some((
+        node.start_position().row + 1,
+        "unexpected token".to_string(),
+    ))
 }
 
 impl<'s> Compiler<'s> {
@@ -497,7 +494,10 @@ impl<'s> Compiler<'s> {
         if name == "_" {
             return Ok(());
         }
-        let exists = self.scopes.last().is_some_and(|s| s.vars.contains_key(name));
+        let exists = self
+            .scopes
+            .last()
+            .is_some_and(|s| s.vars.contains_key(name));
         if exists {
             return Err(self.err_line(line, format!("{} redeclared in this block", name)));
         }
@@ -512,7 +512,12 @@ impl<'s> Compiler<'s> {
         Ok(())
     }
 
-    fn declare_global_symbol(&mut self, name: &str, sym: Symbol, line: usize) -> Result<(), String> {
+    fn declare_global_symbol(
+        &mut self,
+        name: &str,
+        sym: Symbol,
+        line: usize,
+    ) -> Result<(), String> {
         if name == "_" {
             return Ok(());
         }
@@ -537,10 +542,9 @@ impl<'s> Compiler<'s> {
                         continue;
                     }
                     if names.contains_key(name) {
-                        return Err(self.err_node(
-                            name_node,
-                            format!("{} redeclared in this block", name),
-                        ));
+                        return Err(
+                            self.err_node(name_node, format!("{} redeclared in this block", name))
+                        );
                     }
                     names.insert(name.to_string(), ());
                 }
@@ -688,7 +692,11 @@ impl<'s> Compiler<'s> {
                     .ok_or_else(|| self.err_node(node, "invalid array type"))?;
                 let len_val = match self.eval_const(len_node, None)? {
                     Some((CVal::Int(v), _)) if v >= 0 => v as usize,
-                    _ => return Err(self.err_node(len_node, "array length must be a non-negative constant")),
+                    _ => {
+                        return Err(
+                            self.err_node(len_node, "array length must be a non-negative constant")
+                        );
+                    }
                 };
                 let elem = self.parse_type(elem_node)?;
                 Ok(Ty::Array(len_val, Box::new(elem)))
@@ -855,25 +863,19 @@ impl<'s> Compiler<'s> {
         };
         let mut seen: HashMap<String, ()> = HashMap::new();
         for p in &params {
-            if let Some(name) = &p.name {
-                if name != "_" {
-                    if seen.contains_key(name) {
-                        return Err(self.err_line(
-                            p.line,
-                            format!("{} redeclared in this block", name),
-                        ));
-                    }
-                    seen.insert(name.clone(), ());
+            if let Some(name) = &p.name
+                && name != "_"
+            {
+                if seen.contains_key(name) {
+                    return Err(self.err_line(p.line, format!("{} redeclared in this block", name)));
                 }
+                seen.insert(name.clone(), ());
             }
         }
         for (name, _, line) in &results {
             if !name.is_empty() && name != "_" {
                 if seen.contains_key(name) {
-                    return Err(self.err_line(
-                        *line,
-                        format!("{} redeclared in this block", name),
-                    ));
+                    return Err(self.err_line(*line, format!("{} redeclared in this block", name)));
                 }
                 seen.insert(name.clone(), ());
             }
@@ -923,13 +925,22 @@ impl<'s> Compiler<'s> {
         if cleaned.is_empty() {
             return None;
         }
-        if let Some(rest) = cleaned.strip_prefix("0x").or_else(|| cleaned.strip_prefix("0X")) {
+        if let Some(rest) = cleaned
+            .strip_prefix("0x")
+            .or_else(|| cleaned.strip_prefix("0X"))
+        {
             return u128::from_str_radix(rest, 16).ok();
         }
-        if let Some(rest) = cleaned.strip_prefix("0b").or_else(|| cleaned.strip_prefix("0B")) {
+        if let Some(rest) = cleaned
+            .strip_prefix("0b")
+            .or_else(|| cleaned.strip_prefix("0B"))
+        {
             return u128::from_str_radix(rest, 2).ok();
         }
-        if let Some(rest) = cleaned.strip_prefix("0o").or_else(|| cleaned.strip_prefix("0O")) {
+        if let Some(rest) = cleaned
+            .strip_prefix("0o")
+            .or_else(|| cleaned.strip_prefix("0O"))
+        {
             return u128::from_str_radix(rest, 8).ok();
         }
         if cleaned.len() > 1 && cleaned.starts_with('0') {
@@ -1037,8 +1048,8 @@ impl<'s> Compiler<'s> {
                 val = val * 16 + h;
                 *idx += 1;
             }
-            let ch = char::from_u32(val)
-                .ok_or_else(|| self.err_node(node, "invalid unicode escape"))?;
+            let ch =
+                char::from_u32(val).ok_or_else(|| self.err_node(node, "invalid unicode escape"))?;
             if c == 'x' {
                 // Bytes from \xNN are raw bytes; for ASCII/simple cases this is
                 // equivalent to the character itself.
@@ -1113,11 +1124,7 @@ impl<'s> Compiler<'s> {
         Ok(inner[0] as i64)
     }
 
-    fn eval_const(
-        &mut self,
-        node: Node,
-        iota: Option<i64>,
-    ) -> Result<Option<(CVal, Ty)>, String> {
+    fn eval_const(&mut self, node: Node, iota: Option<i64>) -> Result<Option<(CVal, Ty)>, String> {
         match node.kind() {
             "int_literal" => {
                 let v = self.parse_int_literal(node)?;
@@ -1395,7 +1402,10 @@ impl<'s> Compiler<'s> {
                 }
             }
             (CVal::Str(a), CVal::Str(b)) => match op {
-                "+" => Ok((CVal::Str(format!("{}{}", a, b)), Ty::Basic("string".to_string()))),
+                "+" => Ok((
+                    CVal::Str(format!("{}{}", a, b)),
+                    Ty::Basic("string".to_string()),
+                )),
                 "==" => Ok((CVal::Bool(a == b), bool_ty)),
                 "!=" => Ok((CVal::Bool(a != b), bool_ty)),
                 "<" => Ok((CVal::Bool(a < b), bool_ty)),
@@ -1420,17 +1430,16 @@ impl<'s> Compiler<'s> {
         }
     }
 
-    fn convert_const(
-        &self,
-        node: Node,
-        val: CVal,
-        target: &Ty,
-    ) -> Result<Option<CVal>, String> {
+    fn convert_const(&self, node: Node, val: CVal, target: &Ty) -> Result<Option<CVal>, String> {
         match target {
             Ty::Basic(name) if is_integer_basic(name) => match val {
                 CVal::Int(v) => Ok(Some(CVal::Int(v))),
                 CVal::Float(v) => {
-                    if v.is_finite() && v.fract() == 0.0 && v >= i64::MIN as f64 && v <= i64::MAX as f64 {
+                    if v.is_finite()
+                        && v.fract() == 0.0
+                        && v >= i64::MIN as f64
+                        && v <= i64::MAX as f64
+                    {
                         Ok(Some(CVal::Int(v as i64)))
                     } else {
                         Err(self.err_node(node, "constant value cannot be converted to integer"))
@@ -1463,15 +1472,13 @@ impl<'s> Compiler<'s> {
         node: Node,
         expected: Option<&Ty>,
     ) -> Result<ExprVal, String> {
-        if let Some(ty) = expected {
-            if ty.is_numeric() || ty.is_string() || ty.is_bool() {
-                if let Some((val, _)) = self.eval_const(node, None)? {
-                    if let Some(converted) = self.convert_const(node, val, ty)? {
-                        self.emit(Instr::Push(converted.literal()));
-                        return Ok(ExprVal::single(ty.clone()));
-                    }
-                }
-            }
+        if let Some(ty) = expected
+            && (ty.is_numeric() || ty.is_string() || ty.is_bool())
+            && let Some((val, _)) = self.eval_const(node, None)?
+            && let Some(converted) = self.convert_const(node, val, ty)?
+        {
+            self.emit(Instr::Push(converted.literal()));
+            return Ok(ExprVal::single(ty.clone()));
         }
         self.compile_expr(node)
     }
@@ -1518,16 +1525,14 @@ impl<'s> Compiler<'s> {
                 let evaluated = match self.eval_const(*expr, Some(idx as i64))? {
                     Some(v) => v,
                     None => {
-                        return Err(self.err_node(
-                            *expr,
-                            "const initializer is not a constant expression",
-                        ));
+                        return Err(
+                            self.err_node(*expr, "const initializer is not a constant expression")
+                        );
                     }
                 };
                 let (val, ty) = if let Some(dt) = &declared_ty {
-                    let converted = self
-                        .convert_const(*expr, evaluated.0, dt)?
-                        .ok_or_else(|| {
+                    let converted =
+                        self.convert_const(*expr, evaluated.0, dt)?.ok_or_else(|| {
                             self.err_node(*expr, "constant value has incompatible type")
                         })?;
                     (converted, dt.clone())
@@ -1637,10 +1642,6 @@ impl<'s> Compiler<'s> {
                             self.emit(Instr::Load(sym.runtime_name));
                             Ok(ExprVal::single(sym.ty))
                         }
-                        SymKind::Type => Err(self.err_node(
-                            node,
-                            format!("{} is a type, not an expression", name),
-                        )),
                     }
                 } else if self.is_predeclared_function(name) {
                     self.emit(Instr::Load(name.to_string()));
@@ -1703,14 +1704,9 @@ impl<'s> Compiler<'s> {
                 self.emit(Instr::Load(path));
                 Ok(ExprVal::single(Ty::Unknown))
             }
-            "type_assertion_expression" => {
-                Err(self.err_node(node, "unsupported type assertion"))
-            }
+            "type_assertion_expression" => Err(self.err_node(node, "unsupported type assertion")),
             "imaginary_literal" => Err(self.err_node(node, "unsupported imaginary literal")),
-            _ => Err(self.err_node(
-                node,
-                format!("unsupported expression ({})", node.kind()),
-            )),
+            _ => Err(self.err_node(node, format!("unsupported expression ({})", node.kind()))),
         }
     }
 
@@ -1764,9 +1760,7 @@ impl<'s> Compiler<'s> {
 
     fn binary_result_ty(op: &str, left: &Ty, right: &Ty) -> Ty {
         match op {
-            "==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||" => {
-                Ty::Basic("bool".to_string())
-            }
+            "==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||" => Ty::Basic("bool".to_string()),
             "<<" | ">>" => {
                 if left == &Ty::Unknown {
                     Ty::Basic("int".to_string())
@@ -1897,11 +1891,11 @@ impl<'s> Compiler<'s> {
 
     fn unwrap_literal_element<'t>(&self, mut node: Node<'t>) -> Node<'t> {
         loop {
-            if node.kind() == "literal_element" {
-                if let Some(inner) = node.named_child(0) {
-                    node = inner;
-                    continue;
-                }
+            if node.kind() == "literal_element"
+                && let Some(inner) = node.named_child(0)
+            {
+                node = inner;
+                continue;
             }
             break;
         }
@@ -1968,9 +1962,7 @@ impl<'s> Compiler<'s> {
             }
         }
         let max_index_plus_one = entries.iter().map(|(i, _)| *i + 1).max().unwrap_or(0);
-        let length = if is_slice {
-            max_index_plus_one
-        } else if implicit {
+        let length = if is_slice || implicit {
             max_index_plus_one
         } else {
             let n = array_len.unwrap_or(0);
@@ -2147,9 +2139,8 @@ impl<'s> Compiler<'s> {
                 self.ensure_single(arg, &ev)?;
             }
             if ev.count > 1 {
-                let temps: Vec<String> = (0..ev.count)
-                    .map(|_| self.fresh_temp("callarg"))
-                    .collect();
+                let temps: Vec<String> =
+                    (0..ev.count).map(|_| self.fresh_temp("callarg")).collect();
                 self.emit(Instr::Bind(temps.clone(), true));
                 for t in &temps {
                     self.emit(Instr::Load(t.clone()));
@@ -2199,9 +2190,7 @@ impl<'s> Compiler<'s> {
             self.ensure_single(arg, &ev)?;
         }
         if ev.count > 1 {
-            let temps: Vec<String> = (0..ev.count)
-                .map(|_| self.fresh_temp("callarg"))
-                .collect();
+            let temps: Vec<String> = (0..ev.count).map(|_| self.fresh_temp("callarg")).collect();
             self.emit(Instr::Bind(temps.clone(), true));
             for t in &temps {
                 self.emit(Instr::Load(t.clone()));
@@ -2275,10 +2264,9 @@ impl<'s> Compiler<'s> {
             }
             "append" => {
                 if args.is_empty() {
-                    return Err(self.err_line(
-                        self.line(node),
-                        "not enough arguments in call to append",
-                    ));
+                    return Err(
+                        self.err_line(self.line(node), "not enough arguments in call to append")
+                    );
                 }
                 let first_ev = self.compile_expr(args[0])?;
                 self.ensure_single(args[0], &first_ev)?;
@@ -2293,10 +2281,9 @@ impl<'s> Compiler<'s> {
             }
             "copy" => {
                 if args.len() != 2 {
-                    return Err(self.err_line(
-                        self.line(node),
-                        format!("not enough arguments in call to copy"),
-                    ));
+                    return Err(
+                        self.err_line(self.line(node), "not enough arguments in call to copy")
+                    );
                 }
                 for arg in &args {
                     let ev = self.compile_expr(*arg)?;
@@ -2357,10 +2344,9 @@ impl<'s> Compiler<'s> {
                     continue;
                 }
                 if seen_spec.contains_key(name) {
-                    return Err(self.err_node(
-                        *name_node,
-                        format!("{} redeclared in this block", name),
-                    ));
+                    return Err(
+                        self.err_node(*name_node, format!("{} redeclared in this block", name))
+                    );
                 }
                 seen_spec.insert(name.to_string(), ());
                 if !global {
@@ -2369,10 +2355,9 @@ impl<'s> Compiler<'s> {
                         .last()
                         .is_some_and(|s| s.vars.contains_key(name));
                     if exists {
-                        return Err(self.err_node(
-                            *name_node,
-                            format!("{} redeclared in this block", name),
-                        ));
+                        return Err(
+                            self.err_node(*name_node, format!("{} redeclared in this block", name))
+                        );
                     }
                 }
             }
@@ -2451,13 +2436,16 @@ impl<'s> Compiler<'s> {
         if exprs.is_empty() {
             return Err(self.err_node(
                 ctx_node,
-                format!("assignment mismatch: {} variables but 0 values", target_count),
+                format!(
+                    "assignment mismatch: {} variables but 0 values",
+                    target_count
+                ),
             ));
         }
         if exprs.len() == 1 {
             let expr = exprs[0];
             let expected = if target_count == 1 {
-                target_tys.get(0).and_then(|t| t.as_ref())
+                target_tys.first().and_then(|t| t.as_ref())
             } else {
                 None
             };
@@ -2492,7 +2480,10 @@ impl<'s> Compiler<'s> {
             if target_count != 1 {
                 return Err(self.err_node(
                     ctx_node,
-                    format!("assignment mismatch: {} variables but 1 value", target_count),
+                    format!(
+                        "assignment mismatch: {} variables but 1 value",
+                        target_count
+                    ),
                 ));
             }
             return Ok(RhsShape::Values { types: vec![ev.ty] });
@@ -2532,10 +2523,7 @@ impl<'s> Compiler<'s> {
         let mut names = Vec::new();
         for left in &left_nodes {
             if left.kind() != "identifier" {
-                return Err(self.err_node(
-                    *left,
-                    "non-name on left side of :=",
-                ));
+                return Err(self.err_node(*left, "non-name on left side of :="));
             }
             names.push(self.text(*left).to_string());
         }
@@ -2546,10 +2534,7 @@ impl<'s> Compiler<'s> {
                 continue;
             }
             if seen.contains_key(name) {
-                return Err(self.err_node(
-                    *left,
-                    format!("{} repeated on left side of :=", name),
-                ));
+                return Err(self.err_node(*left, format!("{} repeated on left side of :=", name)));
             }
             seen.insert(name.to_string(), ());
         }
@@ -2574,18 +2559,11 @@ impl<'s> Compiler<'s> {
             if name == "_" {
                 target_tys.push(None);
             } else {
-                let existing = self
-                    .scopes
-                    .last()
-                    .and_then(|s| s.vars.get(name))
-                    .cloned();
+                let existing = self.scopes.last().and_then(|s| s.vars.get(name)).cloned();
                 match existing {
                     Some(sym) if sym.kind == SymKind::Var => target_tys.push(Some(sym.ty)),
                     Some(_) => {
-                        return Err(self.err_node(
-                            node,
-                            format!("cannot assign to {}", name),
-                        ));
+                        return Err(self.err_node(node, format!("cannot assign to {}", name)));
                     }
                     None => target_tys.push(None),
                 }
@@ -2597,11 +2575,7 @@ impl<'s> Compiler<'s> {
             if name == "_" {
                 continue;
             }
-            let existing = self
-                .scopes
-                .last()
-                .and_then(|s| s.vars.get(name))
-                .cloned();
+            let existing = self.scopes.last().and_then(|s| s.vars.get(name)).cloned();
             if existing.is_none() {
                 let ty = types.get(idx).cloned().unwrap_or(Ty::Unknown);
                 self.current_scope().vars.insert(
@@ -2633,18 +2607,25 @@ impl RhsShape {
     }
 }
 
+fn index_elem_ty(ty: &Ty) -> Option<Ty> {
+    match ty {
+        Ty::Slice(elem) | Ty::Array(_, elem) | Ty::Pointer(elem) => Some((**elem).clone()),
+        _ => None,
+    }
+}
+
 #[derive(Clone)]
 enum SimpTarget<'t> {
     Blank,
-    Ident { name: String, ty: Ty },
+    Ident { runtime_name: String, ty: Ty },
     Index { base: Node<'t>, index: Node<'t> },
 }
 
 #[derive(Clone)]
 enum StoreTarget {
     Blank,
-    Ident { name: String },
-    Index { base_tmp: String, idx_tmp: String },
+    Ident { runtime_name: String },
+    Index { base_name: String, idx_tmp: String },
 }
 
 impl<'s> Compiler<'s> {
@@ -2655,9 +2636,7 @@ impl<'s> Compiler<'s> {
             "empty_statement" | "comment" => Ok(()),
             "const_declaration" => self.compile_const_decl(node, false),
             "var_declaration" => self.compile_var_decl(node, false),
-            "type_declaration" => {
-                Err(self.err_node(node, "unsupported local type declaration"))
-            }
+            "type_declaration" => Err(self.err_node(node, "unsupported local type declaration")),
             "expression_statement" => {
                 let expr = node
                     .named_child(0)
@@ -2686,10 +2665,7 @@ impl<'s> Compiler<'s> {
             "break_statement" => self.compile_break_continue(node, true),
             "continue_statement" => self.compile_break_continue(node, false),
             "goto_statement" => Err(self.err_node(node, "unsupported goto statement")),
-            _ => Err(self.err_node(
-                node,
-                format!("unsupported statement ({})", node.kind()),
-            )),
+            _ => Err(self.err_node(node, format!("unsupported statement ({})", node.kind()))),
         }
     }
 
@@ -2723,10 +2699,7 @@ impl<'s> Compiler<'s> {
         match stmt.kind() {
             "for_statement" => self.compile_for(stmt, Some(label)),
             "expression_switch_statement" => self.compile_switch(stmt, Some(label)),
-            _ => Err(self.err_node(
-                node,
-                format!("unsupported label on {}", stmt.kind()),
-            )),
+            _ => Err(self.err_node(node, format!("unsupported label on {}", stmt.kind()))),
         }
     }
 
@@ -2761,21 +2734,17 @@ impl<'s> Compiler<'s> {
                         match self.lookup(name) {
                             Some(sym) => {
                                 if sym.kind != SymKind::Var {
-                                    return Err(self.err_node(
-                                        *left,
-                                        format!("cannot assign to {}", name),
-                                    ));
+                                    return Err(
+                                        self.err_node(*left, format!("cannot assign to {}", name))
+                                    );
                                 }
                                 simple_targets.push(SimpTarget::Ident {
-                                    name: name.to_string(),
+                                    runtime_name: sym.runtime_name,
                                     ty: sym.ty,
                                 });
                             }
                             None => {
-                                return Err(self.err_node(
-                                    *left,
-                                    format!("undefined: {}", name),
-                                ));
+                                return Err(self.err_node(*left, format!("undefined: {}", name)));
                             }
                         }
                     }
@@ -2790,10 +2759,9 @@ impl<'s> Compiler<'s> {
                     simple_targets.push(SimpTarget::Index { base, index });
                 }
                 _ => {
-                    return Err(self.err_node(
-                        *left,
-                        format!("cannot assign to {}", self.text(*left)),
-                    ));
+                    return Err(
+                        self.err_node(*left, format!("cannot assign to {}", self.text(*left)))
+                    );
                 }
             }
         }
@@ -2809,8 +2777,8 @@ impl<'s> Compiler<'s> {
                         names.push("_".to_string());
                         target_tys.push(None);
                     }
-                    SimpTarget::Ident { name, ty } => {
-                        names.push(name.clone());
+                    SimpTarget::Ident { runtime_name, ty } => {
+                        names.push(runtime_name.clone());
                         target_tys.push(Some(ty.clone()));
                     }
                     SimpTarget::Index { .. } => unreachable!(),
@@ -2820,26 +2788,22 @@ impl<'s> Compiler<'s> {
             self.emit(Instr::Bind(names, false));
             return Ok(());
         }
-        if simple_targets.len() == 1 && exprs.len() == 1 {
-            if let SimpTarget::Index { base, index } = &simple_targets[0] {
-                let base = *base;
-                let index = *index;
-                let base_ev = self.compile_expr(base)?;
-                self.ensure_single(base, &base_ev)?;
-                let idx_ev = self.compile_expr(index)?;
-                self.ensure_single(index, &idx_ev)?;
-                let elem_ty = match &base_ev.ty {
-                    Ty::Slice(elem) => Some((**elem).clone()),
-                    Ty::Array(_, elem) => Some((**elem).clone()),
-                    Ty::Pointer(elem) => Some((**elem).clone()),
-                    _ => None,
-                };
-                let val_ev = self.compile_expr_expect(exprs[0], elem_ty.as_ref())?;
-                self.ensure_single(exprs[0], &val_ev)?;
-                self.emit(Instr::StoreIndex);
-                self.emit(Instr::Drop);
-                return Ok(());
-            }
+        if simple_targets.len() == 1
+            && exprs.len() == 1
+            && let SimpTarget::Index { base, index } = &simple_targets[0]
+        {
+            let base = *base;
+            let index = *index;
+            let base_ev = self.compile_expr(base)?;
+            self.ensure_single(base, &base_ev)?;
+            let idx_ev = self.compile_expr(index)?;
+            self.ensure_single(index, &idx_ev)?;
+            let elem_ty = index_elem_ty(&base_ev.ty);
+            let val_ev = self.compile_expr_expect(exprs[0], elem_ty.as_ref())?;
+            self.ensure_single(exprs[0], &val_ev)?;
+            self.emit(Instr::StoreIndex);
+            self.emit(Instr::Drop);
+            return Ok(());
         }
         // General simultaneous assignment with index targets and/or mixed
         // targets: evaluate LHS address operands, then RHS values, then store.
@@ -2851,31 +2815,23 @@ impl<'s> Compiler<'s> {
                     store_targets.push(StoreTarget::Blank);
                     target_tys.push(None);
                 }
-                SimpTarget::Ident { name, ty } => {
-                    store_targets.push(StoreTarget::Ident { name: name.clone() });
+                SimpTarget::Ident { runtime_name, ty } => {
+                    store_targets.push(StoreTarget::Ident {
+                        runtime_name: runtime_name.clone(),
+                    });
                     target_tys.push(Some(ty.clone()));
                 }
                 SimpTarget::Index { base, index } => {
                     let base = *base;
                     let index = *index;
-                    let base_ev = self.compile_expr(base)?;
-                    self.ensure_single(base, &base_ev)?;
+                    let (base_ty, base_name) = self.prepare_index_base(base, "base")?;
                     let idx_ev = self.compile_expr(index)?;
                     self.ensure_single(index, &idx_ev)?;
-                    let base_tmp = self.fresh_temp("base");
                     let idx_tmp = self.fresh_temp("idx");
-                    self.emit(Instr::Bind(
-                        vec![base_tmp.clone(), idx_tmp.clone()],
-                        true,
-                    ));
-                    let elem_ty = match &base_ev.ty {
-                        Ty::Slice(elem) => Some((**elem).clone()),
-                        Ty::Array(_, elem) => Some((**elem).clone()),
-                        Ty::Pointer(elem) => Some((**elem).clone()),
-                        _ => None,
-                    };
+                    self.emit(Instr::Bind(vec![idx_tmp.clone()], true));
+                    let elem_ty = index_elem_ty(&base_ty);
                     target_tys.push(elem_ty);
-                    store_targets.push(StoreTarget::Index { base_tmp, idx_tmp });
+                    store_targets.push(StoreTarget::Index { base_name, idx_tmp });
                 }
             }
         }
@@ -2887,12 +2843,12 @@ impl<'s> Compiler<'s> {
         for (target, val_tmp) in store_targets.iter().zip(val_temps.iter()) {
             match target {
                 StoreTarget::Blank => {}
-                StoreTarget::Ident { name } => {
+                StoreTarget::Ident { runtime_name } => {
                     self.emit(Instr::Load(val_tmp.clone()));
-                    self.emit(Instr::Bind(vec![name.clone()], false));
+                    self.emit(Instr::Bind(vec![runtime_name.clone()], false));
                 }
-                StoreTarget::Index { base_tmp, idx_tmp } => {
-                    self.emit(Instr::Load(base_tmp.clone()));
+                StoreTarget::Index { base_name, idx_tmp } => {
+                    self.emit(Instr::Load(base_name.clone()));
                     self.emit(Instr::Load(idx_tmp.clone()));
                     self.emit(Instr::Load(val_tmp.clone()));
                     self.emit(Instr::StoreIndex);
@@ -2901,6 +2857,41 @@ impl<'s> Compiler<'s> {
             }
         }
         Ok(())
+    }
+
+    fn direct_indexable_var(&self, node: Node) -> Option<(String, Ty)> {
+        let mut node = node;
+        while node.kind() == "parenthesized_expression" {
+            node = node.named_child(0)?;
+        }
+        if node.kind() != "identifier" {
+            return None;
+        }
+        let name = self.text(node);
+        let sym = self.lookup(name)?;
+        if sym.kind != SymKind::Var {
+            return None;
+        }
+        if matches!(sym.ty, Ty::Array(..)) {
+            Some((sym.runtime_name, sym.ty))
+        } else {
+            None
+        }
+    }
+
+    fn prepare_index_base(
+        &mut self,
+        base: Node,
+        temp_prefix: &str,
+    ) -> Result<(Ty, String), String> {
+        if let Some((runtime_name, ty)) = self.direct_indexable_var(base) {
+            return Ok((ty, runtime_name));
+        }
+        let base_ev = self.compile_expr(base)?;
+        self.ensure_single(base, &base_ev)?;
+        let base_tmp = self.fresh_temp(temp_prefix);
+        self.emit(Instr::Bind(vec![base_tmp.clone()], true));
+        Ok((base_ev.ty, base_tmp))
     }
 
     fn compile_compound_assignment(
@@ -2935,7 +2926,7 @@ impl<'s> Compiler<'s> {
                 let ev = self.compile_expr_expect(rhs, Some(&sym.ty))?;
                 self.ensure_single(rhs, &ev)?;
                 self.emit(Instr::Binary(base_op));
-                self.emit(Instr::Bind(vec![name.to_string()], false));
+                self.emit(Instr::Bind(vec![sym.runtime_name], false));
                 Ok(())
             }
             "index_expression" => {
@@ -2945,31 +2936,21 @@ impl<'s> Compiler<'s> {
                 let index = target
                     .child_by_field_name("index")
                     .ok_or_else(|| self.err_node(target, "invalid assignment target"))?;
-                let base_ev = self.compile_expr(base)?;
-                self.ensure_single(base, &base_ev)?;
+                let (base_ty, base_name) = self.prepare_index_base(base, "cbase")?;
                 let idx_ev = self.compile_expr(index)?;
                 self.ensure_single(index, &idx_ev)?;
-                let base_tmp = self.fresh_temp("cbase");
                 let idx_tmp = self.fresh_temp("cidx");
-                self.emit(Instr::Bind(
-                    vec![base_tmp.clone(), idx_tmp.clone()],
-                    true,
-                ));
-                self.emit(Instr::Load(base_tmp.clone()));
+                self.emit(Instr::Bind(vec![idx_tmp.clone()], true));
+                self.emit(Instr::Load(base_name.clone()));
                 self.emit(Instr::Load(idx_tmp.clone()));
                 self.emit(Instr::Index);
-                let elem_ty = match &base_ev.ty {
-                    Ty::Slice(elem) => Some((**elem).clone()),
-                    Ty::Array(_, elem) => Some((**elem).clone()),
-                    Ty::Pointer(elem) => Some((**elem).clone()),
-                    _ => None,
-                };
+                let elem_ty = index_elem_ty(&base_ty);
                 let ev = self.compile_expr_expect(rhs, elem_ty.as_ref())?;
                 self.ensure_single(rhs, &ev)?;
                 self.emit(Instr::Binary(base_op));
                 let val_tmp = self.fresh_temp("cval");
                 self.emit(Instr::Bind(vec![val_tmp.clone()], true));
-                self.emit(Instr::Load(base_tmp));
+                self.emit(Instr::Load(base_name));
                 self.emit(Instr::Load(idx_tmp));
                 self.emit(Instr::Load(val_tmp));
                 self.emit(Instr::StoreIndex);
@@ -3004,7 +2985,7 @@ impl<'s> Compiler<'s> {
                     self.emit(Instr::Push(Literal::Int(1)));
                 }
                 self.emit(Instr::Binary(op.to_string()));
-                self.emit(Instr::Bind(vec![name.to_string()], false));
+                self.emit(Instr::Bind(vec![sym.runtime_name], false));
                 Ok(())
             }
             "index_expression" => {
@@ -3014,24 +2995,24 @@ impl<'s> Compiler<'s> {
                 let index = target
                     .child_by_field_name("index")
                     .ok_or_else(|| self.err_node(target, "invalid increment target"))?;
-                let base_ev = self.compile_expr(base)?;
-                self.ensure_single(base, &base_ev)?;
+                let (base_ty, base_name) = self.prepare_index_base(base, "ibase")?;
                 let idx_ev = self.compile_expr(index)?;
                 self.ensure_single(index, &idx_ev)?;
-                let base_tmp = self.fresh_temp("ibase");
                 let idx_tmp = self.fresh_temp("iidx");
-                self.emit(Instr::Bind(
-                    vec![base_tmp.clone(), idx_tmp.clone()],
-                    true,
-                ));
-                self.emit(Instr::Load(base_tmp.clone()));
+                self.emit(Instr::Bind(vec![idx_tmp.clone()], true));
+                self.emit(Instr::Load(base_name.clone()));
                 self.emit(Instr::Load(idx_tmp.clone()));
                 self.emit(Instr::Index);
-                self.emit(Instr::Push(Literal::Int(1)));
+                let elem_ty = index_elem_ty(&base_ty);
+                if elem_ty.as_ref().is_some_and(Ty::is_float) {
+                    self.emit(Instr::Push(Literal::Float(1.0)));
+                } else {
+                    self.emit(Instr::Push(Literal::Int(1)));
+                }
                 self.emit(Instr::Binary(op.to_string()));
                 let val_tmp = self.fresh_temp("ival");
                 self.emit(Instr::Bind(vec![val_tmp.clone()], true));
-                self.emit(Instr::Load(base_tmp));
+                self.emit(Instr::Load(base_name));
                 self.emit(Instr::Load(idx_tmp));
                 self.emit(Instr::Load(val_tmp));
                 self.emit(Instr::StoreIndex);
@@ -3087,9 +3068,7 @@ impl<'s> Compiler<'s> {
                 if ev.count < results.len() {
                     return Err(self.err_node(node, "not enough return values"));
                 }
-                let temps: Vec<String> = (0..ev.count)
-                    .map(|_| self.fresh_temp("ret"))
-                    .collect();
+                let temps: Vec<String> = (0..ev.count).map(|_| self.fresh_temp("ret")).collect();
                 self.emit(Instr::Bind(temps.clone(), true));
                 for t in &temps {
                     self.emit(Instr::Load(t.clone()));
@@ -3203,10 +3182,14 @@ impl<'s> Compiler<'s> {
                     _ => None,
                 })
             } else {
-                self.control.iter().rev().find_map(|c| match c {
-                    Ctl::Loop(l) => Some((l.id, l.break_label, l.break_depth)),
-                    Ctl::Switch(s) => Some((s.id, s.break_label, s.break_depth)),
-                })
+                self.control
+                    .iter()
+                    .rev()
+                    .map(|c| match c {
+                        Ctl::Loop(l) => (l.id, l.break_label, l.break_depth),
+                        Ctl::Switch(s) => (s.id, s.break_label, s.break_depth),
+                    })
+                    .next()
             }
         } else if let Some(lbl) = &label {
             self.control.iter().rev().find_map(|c| match c {
@@ -3247,10 +3230,10 @@ impl<'s> Compiler<'s> {
             return true;
         }
         for i in 0..node.child_count() {
-            if let Some(child) = node.child(i) {
-                if self.node_contains_kind(child, kind) {
-                    return true;
-                }
+            if let Some(child) = node.child(i)
+                && self.node_contains_kind(child, kind)
+            {
+                return true;
             }
         }
         false
@@ -3334,14 +3317,19 @@ impl<'s> Compiler<'s> {
         let per_iter = body_has_closure
             && init.is_some_and(|n| {
                 n.kind() == "short_var_declaration"
-                    && named_children(
-                        n.child_by_field_name("left").unwrap_or(n),
-                    )
-                    .iter()
-                    .any(|x| x.kind() == "identifier" && self.text(*x) != "_")
+                    && named_children(n.child_by_field_name("left").unwrap_or(n))
+                        .iter()
+                        .any(|x| x.kind() == "identifier" && self.text(*x) != "_")
             });
         if per_iter {
-            return self.compile_for_clause_per_iter(clause, body, label, init.unwrap(), condition, update);
+            return self.compile_for_clause_per_iter(
+                clause,
+                body,
+                label,
+                init.unwrap(),
+                condition,
+                update,
+            );
         }
         self.enter_scope();
         let d_loop = self.scope_depth;
@@ -3413,10 +3401,7 @@ impl<'s> Compiler<'s> {
                 continue;
             }
             if seen.contains_key(name) {
-                return Err(self.err_node(
-                    *n,
-                    format!("{} repeated on left side of :=", name),
-                ));
+                return Err(self.err_node(*n, format!("{} repeated on left side of :=", name)));
             }
             seen.insert(name.clone(), ());
         }
@@ -3549,10 +3534,7 @@ impl<'s> Compiler<'s> {
                     continue;
                 }
                 if seen.contains_key(name) {
-                    return Err(self.err_node(
-                        *l,
-                        format!("{} repeated on left side of :=", name),
-                    ));
+                    return Err(self.err_node(*l, format!("{} repeated on left side of :=", name)));
                 }
                 seen.insert(name.to_string(), ());
             }
@@ -3626,20 +3608,19 @@ impl<'s> Compiler<'s> {
             if !names.is_empty() {
                 self.emit(Instr::Load(idx_tmp.clone()));
                 self.emit(Instr::Bind(names.clone(), declare));
-                if declare {
-                    if let Some(name) = names.get(0) {
-                        if name != "_" {
-                            self.current_scope().vars.insert(
-                                name.clone(),
-                                Symbol {
-                                    runtime_name: name.clone(),
-                                    ty: Ty::Basic("int".to_string()),
-                                    kind: SymKind::Var,
-                                    cval: None,
-                                },
-                            );
-                        }
-                    }
+                if declare
+                    && let Some(name) = names.first()
+                    && name != "_"
+                {
+                    self.current_scope().vars.insert(
+                        name.clone(),
+                        Symbol {
+                            runtime_name: name.clone(),
+                            ty: Ty::Basic("int".to_string()),
+                            kind: SymKind::Var,
+                            cval: None,
+                        },
+                    );
                 }
             }
             self.emit(Instr::Load(idx_tmp.clone()));
@@ -3653,10 +3634,7 @@ impl<'s> Compiler<'s> {
             self.emit(Instr::Load(iter_tmp.clone()));
             self.emit(Instr::Load(idx_tmp.clone()));
             self.emit(Instr::Call(2));
-            self.emit(Instr::Bind(
-                vec![val_tmp.clone(), next_tmp.clone()],
-                true,
-            ));
+            self.emit(Instr::Bind(vec![val_tmp.clone(), next_tmp.clone()], true));
             if !names.is_empty() {
                 self.emit(Instr::Load(idx_tmp.clone()));
                 if names.len() >= 2 {
@@ -3664,31 +3642,31 @@ impl<'s> Compiler<'s> {
                 }
                 self.emit(Instr::Bind(names.clone(), declare));
                 if declare {
-                    if let Some(name) = names.get(0) {
-                        if name != "_" {
-                            self.current_scope().vars.insert(
-                                name.clone(),
-                                Symbol {
-                                    runtime_name: name.clone(),
-                                    ty: Ty::Basic("int".to_string()),
-                                    kind: SymKind::Var,
-                                    cval: None,
-                                },
-                            );
-                        }
+                    if let Some(name) = names.first()
+                        && name != "_"
+                    {
+                        self.current_scope().vars.insert(
+                            name.clone(),
+                            Symbol {
+                                runtime_name: name.clone(),
+                                ty: Ty::Basic("int".to_string()),
+                                kind: SymKind::Var,
+                                cval: None,
+                            },
+                        );
                     }
-                    if let Some(name) = names.get(1) {
-                        if name != "_" {
-                            self.current_scope().vars.insert(
-                                name.clone(),
-                                Symbol {
-                                    runtime_name: name.clone(),
-                                    ty: second_ty.clone(),
-                                    kind: SymKind::Var,
-                                    cval: None,
-                                },
-                            );
-                        }
+                    if let Some(name) = names.get(1)
+                        && name != "_"
+                    {
+                        self.current_scope().vars.insert(
+                            name.clone(),
+                            Symbol {
+                                runtime_name: name.clone(),
+                                ty: second_ty.clone(),
+                                kind: SymKind::Var,
+                                cval: None,
+                            },
+                        );
                     }
                 }
             }
@@ -3884,18 +3862,18 @@ impl<'s> Compiler<'s> {
         self.code = Vec::new();
         self.push_scope();
         for p in &sig.params {
-            if let Some(pname) = &p.name {
-                if pname != "_" {
-                    self.current_scope().vars.insert(
-                        pname.clone(),
-                        Symbol {
-                            runtime_name: pname.clone(),
-                            ty: p.ty.clone(),
-                            kind: SymKind::Var,
-                            cval: None,
-                        },
-                    );
-                }
+            if let Some(pname) = &p.name
+                && pname != "_"
+            {
+                self.current_scope().vars.insert(
+                    pname.clone(),
+                    Symbol {
+                        runtime_name: pname.clone(),
+                        ty: p.ty.clone(),
+                        kind: SymKind::Var,
+                        cval: None,
+                    },
+                );
             }
         }
         for (rname, rty, _) in &sig.results {
@@ -3912,9 +3890,7 @@ impl<'s> Compiler<'s> {
             }
         }
         let body_res = self.compile_block_contents(body);
-        if let Err(e) = body_res {
-            return Err(e);
-        }
+        body_res?;
         if !result_tys.is_empty() && !self.block_terminates(body) {
             return Err(self.err_node(node, "missing return"));
         }
@@ -4030,11 +4006,7 @@ impl<'s> Compiler<'s> {
                         _ => has_condition = true,
                     }
                 }
-                if !has_condition && !self.node_contains_kind(body, "break_statement") {
-                    true
-                } else {
-                    false
-                }
+                !has_condition && !self.node_contains_kind(body, "break_statement")
             }
             "labeled_statement" => named_children(stmt)
                 .into_iter()
